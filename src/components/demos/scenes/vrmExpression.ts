@@ -26,6 +26,7 @@ const VRM_URL =
 const VRMA_URL = `${import.meta.env.BASE_URL}demos/assets/Walk.vrma`;
 
 const EMOTION_NAMES = ['happy', 'angry', 'sad', 'relaxed', 'surprised'] as const;
+const EXPRESSION_TRANSITION_SECONDS = 0.7;
 const BLINK_DURATION = 0.16;
 const BLINK_INTERVAL_MIN = 2.2;
 const BLINK_INTERVAL_RANGE = 2.6;
@@ -179,10 +180,42 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     let nextBlinkAt = BLINK_INTERVAL_MIN;
     let blinkStart = -1;
 
-    const applyExpression = (name: string | null) => {
-      if (!vrm) return;
+    const currentWeights = new Map<string, number>();
+    const transitionFrom = new Map<string, number>();
+    for (const expressionName of emotionNames) {
+      currentWeights.set(expressionName, 0);
+      transitionFrom.set(expressionName, 0);
+    }
+    let targetEmotion: string | null = null;
+    let transitionElapsed = EXPRESSION_TRANSITION_SECONDS;
+
+    // Cross-fade every expression from its current weight to the new target.
+    // Snapshots make a change in the middle of a transition continue smoothly.
+    const applyTransition = (progress: number) => {
+      if (!vrm || emotionNames.length === 0) return;
+      const t = Math.min(1, Math.max(0, progress));
+      const eased = t * t * (3 - 2 * t);
+      const weights = new Map<string, number>();
       for (const expressionName of emotionNames) {
-        vrm.setExpressionWeight(expressionName, expressionName === name ? 1 : 0);
+        const from = transitionFrom.get(expressionName) ?? 0;
+        const target = expressionName === targetEmotion ? 1 : 0;
+        const weight = from + (target - from) * eased;
+        currentWeights.set(expressionName, weight);
+        weights.set(expressionName, weight);
+      }
+      vrm.setExpressionWeights(weights);
+    };
+
+    const applyExpression = (name: string | null) => {
+      if (name === targetEmotion) return;
+      targetEmotion = name;
+      transitionElapsed = 0;
+      for (const expressionName of emotionNames) {
+        transitionFrom.set(expressionName, currentWeights.get(expressionName) ?? 0);
+      }
+      if (currentReducedMotion) {
+        transitionElapsed = EXPRESSION_TRANSITION_SECONDS;
+        applyTransition(1);
       }
     };
     applyExpression(null);
@@ -257,6 +290,13 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         }
         AnimationComponent.setGlobalTime(engine, animationTime);
         updateBlink(clock);
+        if (transitionElapsed < EXPRESSION_TRANSITION_SECONDS) {
+          transitionElapsed = Math.min(
+            EXPRESSION_TRANSITION_SECONDS,
+            transitionElapsed + dt
+          );
+          applyTransition(transitionElapsed / EXPRESSION_TRANSITION_SECONDS);
+        }
       }
 
       updateWind(clock);
@@ -299,6 +339,8 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         orbit?.setReducedMotion(flag);
         if (flag) {
           AnimationComponent.setGlobalTime(engine, 0);
+          transitionElapsed = EXPRESSION_TRANSITION_SECONDS;
+          applyTransition(1);
           vrm?.setExpressionWeight('blink', 0);
         }
       },
