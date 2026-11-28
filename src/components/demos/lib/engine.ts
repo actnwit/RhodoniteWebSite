@@ -22,3 +22,27 @@ export async function createDemoEngine(canvas: HTMLCanvasElement): Promise<Engin
     },
   });
 }
+
+/**
+ * Creates the WebGPU engine used by the Sponza light-tour demo.
+ *
+ * The asset has 1000 punctual lights, so the clustered-forward grid and
+ * per-cluster capacity follow the project's measured Sponza configuration.
+ * `maxLightNumber` is the shadow-slot count, not the shaded light count; the
+ * 1000 lights reach the shader through the 1024-entry light list.
+ */
+export async function createDemoWebGpuEngine(canvas: HTMLCanvasElement): Promise<Engine> {
+  return Engine.init({
+    approach: ProcessApproach.WebGPU,
+    canvas,
+    notToDisplayRnInfoAtInit: true,
+    config: new Config({
+      isClusteredForwardEnabled: true,
+      clusteredForwardGridSize: [48, 27, 48],
+      clusteredForwardLightCapacityPerCluster: 96,
+      maxLightNumber: 6,
+      maxLightListLength: 1024,
+      lightAutoRangeThreshold: 0.01,
+    }),
+  });
+}

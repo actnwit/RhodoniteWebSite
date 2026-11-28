@@ -9,6 +9,10 @@ export function isWebGL2Available(): boolean {
   }
 }
 
+export function isWebGpuAvailable(): boolean {
+  return typeof navigator !== 'undefined' && (navigator as Navigator & { gpu?: unknown }).gpu != null;
+}
+
 export function getDpr(cssWidth: number): number {
   const cap = cssWidth < 640 ? 1.5 : 2;
   return Math.min(window.devicePixelRatio || 1, cap);

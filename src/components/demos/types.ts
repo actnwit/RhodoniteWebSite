@@ -4,7 +4,8 @@ export type DemoId =
   | 'iridescent-dish'
   | 'instanced-vrm'
   | 'physics'
-  | 'raymarching';
+  | 'raymarching'
+  | 'sponza-tour';
 
 export interface DemoMessages {
   loading: string;
@@ -12,10 +13,12 @@ export interface DemoMessages {
   retry: string;
   reload: string;
   unsupported: string;
+  unsupportedWebGpu: string;
   contextLost: string;
   load: string;
   dataSaver: string;
   hintOrbit: string;
+  hintTour: string;
   hintKeyboard: string;
   blendFrom: string;
   blendTo: string;

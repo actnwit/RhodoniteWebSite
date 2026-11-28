@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getDpr, isWebGL2Available } from './lib/webgl';
+import { getDpr, isWebGL2Available, isWebGpuAvailable } from './lib/webgl';
 import type { CreateDemoSceneOptions, DemoId, DemoMessages, DemoSceneHandle } from './types';
 
 interface DemoViewerProps {
@@ -25,6 +25,7 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   'instanced-vrm': () => import('./scenes/instancedVrm'),
   physics: () => import('./scenes/physics'),
   raymarching: () => import('./scenes/raymarching'),
+  'sponza-tour': () => import('./scenes/sponzaTour'),
 };
 
 export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaLabel }) => {
@@ -118,7 +119,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   }, []);
 
   useEffect(() => {
-    if (!isWebGL2Available()) {
+    const requiresWebGpu = sceneId === 'sponza-tour';
+    const supported = requiresWebGpu ? isWebGpuAvailable() : isWebGL2Available();
+    if (!supported) {
       updateStatus('unsupported');
       return;
     }
@@ -131,7 +134,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     const slow =
       connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g';
     if (connection?.saveData || slow) setDataSaver(true);
-  }, [updateStatus]);
+  }, [sceneId, updateStatus]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -239,6 +242,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
 
   const hasBlend = sceneId === 'animated-fox';
   const hasReset = sceneId === 'physics';
+  const hasTour = sceneId === 'sponza-tour';
 
   return (
     <div
@@ -253,14 +257,14 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         role="application"
         aria-label={ariaLabel}
         aria-busy={status === 'loading'}
-        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Home"
+        aria-keyshortcuts={hasTour ? undefined : 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'}
         tabIndex={0}
       />
 
       {status === 'ready' && (
         <div className="pointer-events-none absolute left-3 top-3 flex">
           <span className="rounded-md border border-line bg-ink-900/75 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur">
-            {messages.hintOrbit}
+            {hasTour ? messages.hintTour : messages.hintOrbit}
           </span>
         </div>
       )}
@@ -345,7 +349,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
 
       {status === 'unsupported' && (
         <div className="absolute inset-0 grid place-items-center bg-ink-950/85 p-6 text-center" role="alert">
-          <p className="max-w-xs text-sm leading-relaxed text-muted">{messages.unsupported}</p>
+          <p className="max-w-xs text-sm leading-relaxed text-muted">
+            {hasTour ? messages.unsupportedWebGpu : messages.unsupported}
+          </p>
         </div>
       )}
 
@@ -364,7 +370,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         </div>
       )}
 
-      <p className="sr-only">{messages.hintKeyboard}</p>
+      <p className="sr-only">{hasTour ? messages.hintTour : messages.hintKeyboard}</p>
     </div>
   );
 };

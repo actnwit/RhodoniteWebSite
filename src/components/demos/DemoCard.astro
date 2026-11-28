@@ -26,6 +26,7 @@ const {
 } = Astro.props;
 
 const aspectClass = aspect === 'wide' ? 'aspect-video' : 'aspect-[4/3]';
+const hint = sceneId === 'sponza-tour' ? messages.hintTour : messages.hintOrbit;
 ---
 
 <section
@@ -49,11 +50,11 @@ const aspectClass = aspect === 'wide' ? 'aspect-video' : 'aspect-[4/3]';
       client:visible={{ rootMargin: '200px' }}
       sceneId={sceneId}
       messages={messages}
-      ariaLabel={`${title}. ${messages.hintOrbit}`}
+      ariaLabel={`${title}. ${hint}`}
     />
     <noscript>
       <p class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted">
-        {messages.unsupported}
+        {sceneId === 'sponza-tour' ? messages.unsupportedWebGpu : messages.unsupported}
       </p>
     </noscript>
   </div>

@@ -14,10 +14,12 @@ const messages: DemoMessages = {
   retry: t('demos.status.retry'),
   reload: t('demos.status.reload'),
   unsupported: t('demos.status.unsupported'),
+  unsupportedWebGpu: t('demos.status.unsupportedWebGpu'),
   contextLost: t('demos.status.contextLost'),
   load: t('demos.status.load'),
   dataSaver: t('demos.status.dataSaver'),
   hintOrbit: t('demos.hint.orbit'),
+  hintTour: t('demos.hint.tour'),
   hintKeyboard: t('demos.hint.keyboard'),
   blendFrom: t('demos.fox.blend.from'),
   blendTo: t('demos.fox.blend.to'),
@@ -93,6 +95,19 @@ const demos: {
     ],
     aspect: 'wide',
   },
+  {
+    id: 'sponza-tour',
+    title: t('demos.sponza.title'),
+    description: t('demos.sponza.description'),
+    tags: [
+      t('demos.tech.webgpu'),
+      t('demos.tech.gltf'),
+      t('demos.tech.lights'),
+      t('demos.tech.clustered'),
+      t('demos.tech.animated'),
+    ],
+    aspect: 'wide',
+  },
 ];
 
 const credits = [
@@ -103,6 +118,10 @@ const credits = [
   {
     label: t('demos.credits.dish'),
     href: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/IridescentDishWithOlives',
+  },
+  {
+    label: t('demos.credits.sponza'),
+    href: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Sponza',
   },
   {
     label: t('demos.credits.vrm'),
@@ -196,6 +215,16 @@ const credits = [
         tags={demos[5].tags}
         messages={messages}
         aspect={demos[5].aspect}
+      />
+
+      <DemoCard
+        sceneId={demos[6].id}
+        index={7}
+        title={demos[6].title}
+        description={demos[6].description}
+        tags={demos[6].tags}
+        messages={messages}
+        aspect={demos[6].aspect}
       />
     </div>
 
