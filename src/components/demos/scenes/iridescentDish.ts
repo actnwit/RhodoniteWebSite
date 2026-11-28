@@ -17,6 +17,7 @@ export function createScene(options: CreateDemoSceneOptions): Promise<DemoSceneH
     rotY: -16,
     autoRotateDegPerSec: 5,
     animate: false,
+    showEnvironment: true,
     isTransmission: true,
     clearColor: [0.03, 0.028, 0.04, 1],
   });

@@ -14,6 +14,7 @@ import {
   type ISceneGraphEntity,
 } from 'rhodonite';
 import { createDemoEngine } from '../lib/engine';
+import { createEnvironmentExpression } from '../lib/environment';
 import { loadDemoIBL } from '../lib/ibl';
 import { createDemoOrbit, type DemoOrbit } from '../lib/orbit';
 import { sizeCanvas } from '../lib/webgl';
@@ -99,7 +100,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     });
     orbit.setTargets(spheres);
 
-    const ibl = await loadDemoIBL(engine);
+    const ibl = await loadDemoIBL(engine, { withEnvironment: true });
     const meshRenderers = engine.componentRepository.getComponentsWithType(
       MeshRendererComponent
     ) as MeshRendererComponent[];
@@ -107,13 +108,19 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       renderer.setIBLCubeMap(ibl.diffuse, ibl.specular);
     }
 
+    const envExpression = ibl.environment
+      ? createEnvironmentExpression(engine, orbit.camera, ibl.environment, [0.015, 0.012, 0.02, 1])
+      : undefined;
+    const envRenderPass = envExpression?.renderPasses[0];
+
     const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 1024;
     const shadowSystem = new ShadowSystem(engine, shadowMapSize);
     const shadowExpressions = shadowSystem.getExpressions(entities);
 
     const renderPass = new RenderPass(engine);
     renderPass.clearColor = Vector4.fromCopy4(0.015, 0.012, 0.02, 1);
-    renderPass.toClearColorBuffer = true;
+    // The environment pass clears color; the scene draws over it.
+    renderPass.toClearColorBuffer = envExpression == null;
     renderPass.toClearDepthBuffer = true;
     renderPass.cameraComponent = orbit.camera;
     renderPass.addEntities(entities);
@@ -132,7 +139,11 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
       orbit?.update(dt);
       shadowSystem.setDepthBiasPV(entities);
-      engine.process([...shadowExpressions, expression]);
+      engine.process([
+        ...shadowExpressions,
+        ...(envExpression ? [envExpression] : []),
+        expression,
+      ]);
 
       if (!firstFrame) {
         firstFrame = true;
@@ -157,6 +168,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         engine.resizeCanvas(next.width, next.height);
         if (orbit) orbit.camera.aspect = nextWidth / nextHeight;
         renderPass.setViewport(Vector4.fromCopy4(0, 0, next.width, next.height));
+        envRenderPass?.setViewport(Vector4.fromCopy4(0, 0, next.width, next.height));
       },
       destroy() {
         engine.stopRenderLoop();

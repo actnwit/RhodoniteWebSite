@@ -7,6 +7,7 @@ import {
 } from 'rhodonite';
 import type { CreateDemoSceneOptions, DemoSceneHandle } from '../types';
 import { createDemoEngine } from './engine';
+import { createEnvironmentExpression } from './environment';
 import { loadDemoIBL } from './ibl';
 import { createDemoOrbit, type DemoOrbit } from './orbit';
 import { sizeCanvas } from './webgl';
@@ -33,6 +34,8 @@ export interface GltfSceneOptions extends CreateDemoSceneOptions {
   animate: boolean;
   /** Blend between two animation tracks (requires animate: true). */
   blend?: GltfBlendOptions;
+  /** Draw the HDRI environment as the scene background. */
+  showEnvironment?: boolean;
   /** Enable the transmission pass (glass-like materials). */
   isTransmission: boolean;
   clearColor: [number, number, number, number];
@@ -60,7 +63,7 @@ export async function createGltfScene(options: GltfSceneOptions): Promise<DemoSc
     });
 
     const [ibl, expression] = await Promise.all([
-      loadDemoIBL(engine),
+      loadDemoIBL(engine, { withEnvironment: options.showEnvironment }),
       GltfImporter.importFromUrl(engine, options.url, {
         cameraComponent: orbit.camera,
         defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
@@ -72,13 +75,20 @@ export async function createGltfScene(options: GltfSceneOptions): Promise<DemoSc
       isBloom: false,
       isShadow: false,
     });
-    pipeline.setExpressions([expression], { isTransmission: options.isTransmission });
+    const envExpression =
+      options.showEnvironment && ibl.environment
+        ? createEnvironmentExpression(engine, orbit.camera, ibl.environment, options.clearColor)
+        : undefined;
+    pipeline.setExpressions(envExpression ? [envExpression, expression] : [expression], {
+      isTransmission: options.isTransmission,
+    });
     pipeline.setIBLTextures(ibl.diffuse, ibl.specular);
 
     const mainPass = expression.renderPasses[0];
     if (mainPass) {
       mainPass.clearColor = Vector4.fromCopy4(...options.clearColor);
-      mainPass.toClearColorBuffer = true;
+      // The environment pass (or the pipeline's initial pass) clears color.
+      mainPass.toClearColorBuffer = envExpression == null;
       mainPass.toClearDepthBuffer = true;
     }
 

@@ -10,10 +10,19 @@ const IBL_BASE =
 export interface DemoIBL {
   diffuse: CubeTexture;
   specular: CubeTexture;
+  /** Only loaded when the scene wants the HDRI background. */
+  environment?: CubeTexture;
 }
 
-export async function loadDemoIBL(engine: Engine): Promise<DemoIBL> {
-  const [diffuse, specular] = await Promise.all([
+export interface LoadIBLOptions {
+  withEnvironment?: boolean;
+}
+
+export async function loadDemoIBL(
+  engine: Engine,
+  { withEnvironment = false }: LoadIBLOptions = {}
+): Promise<DemoIBL> {
+  const [diffuse, specular, environment] = await Promise.all([
     CubeTexture.loadFromUrl(engine, {
       baseUrl: `${IBL_BASE}/diffuse/diffuse`,
       mipmapLevelNumber: 1,
@@ -26,7 +35,15 @@ export async function loadDemoIBL(engine: Engine): Promise<DemoIBL> {
       isNamePosNeg: true,
       hdriFormat: HdriFormat.RGBE_PNG,
     }),
+    withEnvironment
+      ? CubeTexture.loadFromUrl(engine, {
+          baseUrl: `${IBL_BASE}/environment/environment`,
+          mipmapLevelNumber: 1,
+          isNamePosNeg: true,
+          hdriFormat: HdriFormat.HDR_LINEAR,
+        })
+      : Promise.resolve(undefined),
   ]);
 
-  return { diffuse, specular };
+  return { diffuse, specular, environment };
 }
