@@ -1,6 +1,5 @@
 import {
   Expression,
-  HdriFormat,
   Mesh,
   RenderPass,
   Sampler,
@@ -35,7 +34,7 @@ export function createEnvironmentExpression(
     magFilter: TextureParameter.Linear,
   });
   material.setTextureParameter('colorEnvTexture', environment, sampler);
-  material.setParameter('envHdriFormat', HdriFormat.HDR_LINEAR.index);
+  material.setParameter('envHdriFormat', environment.hdriFormat.index);
 
   const spherePrimitive = new Sphere(engine);
   spherePrimitive.generate({
