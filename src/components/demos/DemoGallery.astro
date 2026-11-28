@@ -52,6 +52,18 @@ const demos: {
     tags: [t('demos.tech.webgl2'), t('demos.tech.ibl'), t('demos.tech.transmission')],
     aspect: 'standard',
   },
+  {
+    id: 'instanced-vrm',
+    title: t('demos.vrm.title'),
+    description: t('demos.vrm.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.vrm'),
+      t('demos.tech.instancing'),
+      t('demos.tech.skeletal'),
+    ],
+    aspect: 'wide',
+  },
 ];
 
 const credits = [
@@ -62,6 +74,14 @@ const credits = [
   {
     label: t('demos.credits.dish'),
     href: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/IridescentDishWithOlives',
+  },
+  {
+    label: t('demos.credits.vrm'),
+    href: 'https://vrm.dev/licenses/1.0/',
+  },
+  {
+    label: t('demos.credits.vrma'),
+    href: 'https://quaternius.com/packs/universalanimationlibrary.html',
   },
   {
     label: t('demos.credits.ibl'),
@@ -114,6 +134,16 @@ const credits = [
           aspect={demos[2].aspect}
         />
       </div>
+
+      <DemoCard
+        sceneId={demos[3].id}
+        index={4}
+        title={demos[3].title}
+        description={demos[3].description}
+        tags={demos[3].tags}
+        messages={messages}
+        aspect={demos[3].aspect}
+      />
     </div>
 
     <section class="mt-16 border-t border-line pt-8">

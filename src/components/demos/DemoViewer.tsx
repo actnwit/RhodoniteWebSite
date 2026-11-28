@@ -22,6 +22,7 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   'pbr-orbs': () => import('./scenes/pbrOrbs'),
   'animated-fox': () => import('./scenes/animatedFox'),
   'iridescent-dish': () => import('./scenes/iridescentDish'),
+  'instanced-vrm': () => import('./scenes/instancedVrm'),
 };
 
 export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaLabel }) => {

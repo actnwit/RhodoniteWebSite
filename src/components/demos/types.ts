@@ -1,4 +1,4 @@
-export type DemoId = 'pbr-orbs' | 'animated-fox' | 'iridescent-dish';
+export type DemoId = 'pbr-orbs' | 'animated-fox' | 'iridescent-dish' | 'instanced-vrm';
 
 export interface DemoMessages {
   loading: string;
