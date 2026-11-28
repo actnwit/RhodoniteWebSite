@@ -36,6 +36,29 @@ type SdfBranch = {
 
 const degreeToRadian = (degree: number) => (degree * Math.PI) / 180;
 
+function hsvToRgb(hue: number, saturation: number, value: number): [number, number, number] {
+  const h = ((hue % 1) + 1) % 1;
+  const i = Math.floor(h * 6);
+  const f = h * 6 - i;
+  const p = value * (1 - saturation);
+  const q = value * (1 - f * saturation);
+  const t = value * (1 - (1 - f) * saturation);
+  switch (i % 6) {
+    case 0:
+      return [value, t, p];
+    case 1:
+      return [q, value, p];
+    case 2:
+      return [p, value, t];
+    case 3:
+      return [p, q, value];
+    case 4:
+      return [t, p, value];
+    default:
+      return [value, p, q];
+  }
+}
+
 class RrnGraphBuilder {
   readonly nodes: NodeJSONNode[];
   readonly connections: NodeJSONConnection[] = [];
@@ -93,6 +116,47 @@ class RrnGraphBuilder {
       {
         shaderStage: null,
         in1: { __type: 'NumberInputControl', id: this.portId('scalar'), value, step: 0.01 },
+      }
+    );
+  }
+
+  uniformScalar(name: string, value: number): NodeJSONNode {
+    return this.node(
+      'UniformScalarFloat',
+      {},
+      { out1: 'Scalar<float>' },
+      {
+        name: { value: name },
+        initialValue: { value },
+      }
+    );
+  }
+
+  uniformVector3(name: string, x: number, y: number, z: number): NodeJSONNode {
+    return this.node(
+      'UniformVector3Float',
+      {},
+      { out1: 'Vector3<float>' },
+      {
+        name: { value: name },
+        initialX: { value: x },
+        initialY: { value: y },
+        initialZ: { value: z },
+      }
+    );
+  }
+
+  uniformVector4(name: string, x: number, y: number, z: number, w: number): NodeJSONNode {
+    return this.node(
+      'UniformVector4Float',
+      {},
+      { out1: 'Vector4<float>' },
+      {
+        name: { value: name },
+        initialX: { value: x },
+        initialY: { value: y },
+        initialZ: { value: z },
+        initialW: { value: w },
       }
     );
   }
@@ -269,23 +333,45 @@ function buildSculptureGraph(templateJson: NodeJSON): NodeJSON {
     return { node, port: 'outValue' };
   };
 
-  // Mild domain deformations keep the silhouette organic without distorting the
-  // sphere-tracing distance enough to cause visible overstepping.
+  // Animated domain deformations. The strengths are UniformScalarFloat nodes so
+  // the scene drives them through material parameters each frame; the pipeline
+  // copies the same values into the shadow caster material. The three rings use
+  // different twist phases, which keeps the silhouette moving.
+  const mainTwistStrength = b.uniformScalar('twistStrength', 1.0);
   const twistY = b.node(
     'TwistY',
     { position: 'Vector3<float>', strength: 'Scalar<float>' },
     { outPosition: 'Vector3<float>' }
   );
   b.connect(applyWorld, 'outTransformedPosition', twistY, 'position');
-  b.connect(b.scalar(0.6), 'out1', twistY, 'strength');
+  b.connect(mainTwistStrength, 'out1', twistY, 'strength');
 
+  const bendStrength = b.uniformScalar('spikeBend', 0.45);
   const bendXZ = b.node(
     'BendXZ',
     { position: 'Vector3<float>', strength: 'Scalar<float>' },
     { outPosition: 'Vector3<float>' }
   );
   b.connect(applyWorld, 'outTransformedPosition', bendXZ, 'position');
-  b.connect(b.scalar(0.45), 'out1', bendXZ, 'strength');
+  b.connect(bendStrength, 'out1', bendXZ, 'strength');
+
+  const haloTwistStrength = b.uniformScalar('haloTwist', 0.5);
+  const haloTwist = b.node(
+    'TwistY',
+    { position: 'Vector3<float>', strength: 'Scalar<float>' },
+    { outPosition: 'Vector3<float>' }
+  );
+  b.connect(applyWorld, 'outTransformedPosition', haloTwist, 'position');
+  b.connect(haloTwistStrength, 'out1', haloTwist, 'strength');
+
+  const orbitTwistStrength = b.uniformScalar('orbitTwist', 0.7);
+  const orbitTwist = b.node(
+    'TwistY',
+    { position: 'Vector3<float>', strength: 'Scalar<float>' },
+    { outPosition: 'Vector3<float>' }
+  );
+  b.connect(applyWorld, 'outTransformedPosition', orbitTwist, 'position');
+  b.connect(orbitTwistStrength, 'out1', orbitTwist, 'strength');
 
   const mainRing = torus(
     transform(twistY, 'outPosition', [0, 0.05, 0], [0.4, 0.2, 0.1]),
@@ -293,12 +379,12 @@ function buildSculptureGraph(templateJson: NodeJSON): NodeJSON {
     0.22
   );
   const haloRing = torus(
-    transform(applyWorld, 'outTransformedPosition', [0.05, 0.3, 0], [1.25, -0.55, 0.35]),
+    transform(haloTwist, 'outPosition', [0.05, 0.3, 0], [1.25, -0.55, 0.35]),
     1.35,
     0.055
   );
   const orbitRing = torus(
-    transform(applyWorld, 'outTransformedPosition', [-0.1, -0.12, 0.05], [0.6, 0.9, -0.3]),
+    transform(orbitTwist, 'outPosition', [-0.1, -0.12, 0.05], [0.6, 0.9, -0.3]),
     0.55,
     0.11
   );
@@ -365,9 +451,15 @@ function buildSculptureGraph(templateJson: NodeJSON): NodeJSON {
     { outVolumeProps: 'Struct' },
     { shaderStage: { value: 'Neutral' } }
   );
+  const attenuationColor = b.uniformVector3(
+    'sculptureAttenuationColor',
+    0.15,
+    0.65,
+    1.0
+  );
   b.connect(b.scalar(1.4), 'out1', volume, 'thicknessFactor');
   b.connect(b.scalar(0.9), 'out1', volume, 'attenuationDistance');
-  b.connect(b.vector3(0.15, 0.65, 1.0), 'out1', volume, 'attenuationColor');
+  b.connect(attenuationColor, 'out1', volume, 'attenuationColor');
 
   const pbr = b.node(
     'PbrShader',
@@ -386,7 +478,8 @@ function buildSculptureGraph(templateJson: NodeJSON): NodeJSON {
   );
   b.connect(hitPosition, 'outPosition', pbr, 'positionInWorld');
   b.connect(hitNormal, 'outNormal', pbr, 'normalInWorld');
-  b.connect(b.vector4(0.22, 0.68, 1.0, 1.0), 'out1', pbr, 'baseColor');
+  const baseColor = b.uniformVector4('sculptureBaseColor', 0.22, 0.68, 1.0, 1.0);
+  b.connect(baseColor, 'out1', pbr, 'baseColor');
   b.connect(b.scalar(0.0), 'out1', pbr, 'metallic');
   b.connect(b.scalar(0.03), 'out1', pbr, 'roughness');
   b.connect(b.scalar(1.45), 'out1', pbr, 'ior');
@@ -452,6 +545,30 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     raymarchingComponent.rrnJson = buildSculptureGraph(raymarchingComponent.rrnJson);
     raymarchingComponent.invalidateAABB();
 
+    // The same values feed the CPU evaluator (AABB, picking) and the material
+    // uniforms. The shadow caster materials receive them through the pipeline's
+    // per-component uniform sync.
+    let twistParameters = {
+      twistStrength: 1.0,
+      haloTwist: 0.5,
+      orbitTwist: 0.7,
+      spikeBend: 0.45,
+    };
+    raymarchingComponent.uniformValueProvider = (name) => {
+      switch (name) {
+        case 'twistStrength':
+          return twistParameters.twistStrength;
+        case 'haloTwist':
+          return twistParameters.haloTwist;
+        case 'orbitTwist':
+          return twistParameters.orbitTwist;
+        case 'spikeBend':
+          return twistParameters.spikeBend;
+        default:
+          return undefined;
+      }
+    };
+
     const target = createTargetProxy(engine);
     orbit.setTargets([target]);
 
@@ -502,9 +619,14 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     rimLightComponent.castShadow = false;
 
     const pipeline = new ForwardRenderPipeline(engine);
+    // A 1024 map leaves visible stair-steps on the SDF shadow at this framing.
+    // 2048 quadruples the texels on desktop while keeping the shadow map arrays
+    // within a reasonable GPU budget; phones stay at 1024.
+    const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 1024 : 2048;
     await pipeline.setup(initialSize.width, initialSize.height, {
       isBloom: false,
       isShadow: true,
+      shadowMapSize,
     });
 
     const expression = new Expression();
@@ -541,17 +663,60 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     if (materialResult == null) {
       throw new Error('Failed to create the raymarching material');
     }
-    pipeline.setRaymarchingComponentMaterial(raymarchingComponent, materialResult.material);
+    const raymarchingMaterial = materialResult.material;
+    pipeline.setRaymarchingComponentMaterial(raymarchingComponent, raymarchingMaterial);
 
     let started = false;
     let hasStartedLoop = false;
     let firstFrame = false;
     let lastTime = 0;
+    let elapsed = 0;
+    let reduced = reducedMotion;
 
     const draw = (frame: Frame) => {
       const now = performance.now();
       const dt = lastTime === 0 ? 1 / 60 : Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
+
+      if (!reduced) {
+        elapsed += dt;
+      }
+      const twistTime = elapsed * 2.6;
+      twistParameters = {
+        twistStrength: 1.0 + 0.65 * Math.sin(twistTime * 0.55),
+        haloTwist: 0.5 + 0.45 * Math.sin(twistTime * 0.42 + 1.7),
+        orbitTwist: 0.7 + 0.45 * Math.sin(twistTime * 0.63 + 3.1),
+        spikeBend: 0.45 + 0.3 * Math.sin(twistTime * 0.5 + 0.9),
+      };
+      raymarchingMaterial.setParameter(
+        'twistStrength',
+        Scalar.fromCopyNumber(twistParameters.twistStrength)
+      );
+      raymarchingMaterial.setParameter(
+        'haloTwist',
+        Scalar.fromCopyNumber(twistParameters.haloTwist)
+      );
+      raymarchingMaterial.setParameter(
+        'orbitTwist',
+        Scalar.fromCopyNumber(twistParameters.orbitTwist)
+      );
+      raymarchingMaterial.setParameter(
+        'spikeBend',
+        Scalar.fromCopyNumber(twistParameters.spikeBend)
+      );
+
+      // PBR colours cycle through the hue wheel while keeping the glass bright.
+      const hue = (elapsed * 0.22 + 0.55) % 1;
+      const [baseR, baseG, baseB] = hsvToRgb(hue, 0.7, 1.0);
+      const [volumeR, volumeG, volumeB] = hsvToRgb((hue + 0.12) % 1, 0.85, 0.9);
+      raymarchingMaterial.setParameter(
+        'sculptureBaseColor',
+        Vector4.fromCopy4(baseR, baseG, baseB, 1.0)
+      );
+      raymarchingMaterial.setParameter(
+        'sculptureAttenuationColor',
+        Vector3.fromCopy3(volumeR, volumeG, volumeB)
+      );
 
       orbit?.update(dt);
       engine.process(frame);
@@ -594,6 +759,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         engine.destroy();
       },
       setReducedMotion(flag) {
+        reduced = flag;
         orbit?.setReducedMotion(flag);
       },
     };
