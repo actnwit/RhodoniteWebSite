@@ -40,6 +40,10 @@ const FIRE_DURATION = 1.0;
 const AUTO_INTERVAL = 1.4;
 const BEAM_COLOR = Vector4.fromCopy4(0.35, 0.9, 1.0, 1);
 const EFFECT_FORWARD_LOCAL = Vector3.fromCopy3(0, 0, 1);
+const RIGHT_WRIST_BEND = -1.2;
+const PALM_LOCAL = Vector3.fromCopy3(0.06, 0, 0.025);
+const IDLE_BOB_AMPLITUDE = 0.02;
+const IDLE_BOB_SPEED = 1.3;
 
 function getHumanoidEntity(
   rootEntity: ISceneGraphEntity,
@@ -65,6 +69,11 @@ function directionBetween(from: Vector3, to: Vector3): Vector3 {
 function copyWorldPosition(entity: ISceneGraphEntity): Vector3 {
   // SceneGraphComponent.worldPosition returns a shared temporary vector.
   const position = entity.getSceneGraph().worldPosition;
+  return Vector3.fromCopy3(position.x, position.y, position.z);
+}
+
+function copyPalmPosition(entity: ISceneGraphEntity): Vector3 {
+  const position = entity.getSceneGraph().matrixInner.multiplyVector3(PALM_LOCAL);
   return Vector3.fromCopy3(position.x, position.y, position.z);
 }
 
@@ -185,6 +194,14 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     applyLocalOffset(leftUpperLeg, 0.28, -0.05, 0);
     applyLocalOffset(leftLowerLeg, 0.3, 0, 0);
 
+    const spineRestPosition = spine
+      ? Vector3.fromCopy3(
+          spine.getTransform().localPosition.x,
+          spine.getTransform().localPosition.y,
+          spine.getTransform().localPosition.z
+        )
+      : undefined;
+
     const entities: ISceneGraphEntity[] = [];
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
@@ -280,8 +297,13 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     aimBoneAt(rightLowerArm, Vector3.fromCopy3(-1, 0, 0), targetBase);
     engine.process([vrmExpression]);
 
-    const handPosition = rightHand
-      ? copyWorldPosition(rightHand)
+    // Cock the wrist upward so the palm faces the target and the beam leaves
+    // the palm rather than the wrist.
+    applyLocalOffset(rightHand, 0, 0, RIGHT_WRIST_BEND);
+    engine.process([vrmExpression]);
+
+    const palmPosition = rightHand
+      ? copyPalmPosition(rightHand)
       : Vector3.fromCopy3(0, 1.4, 0);
 
     const targetMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
@@ -344,7 +366,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     fx.isLoop = false;
     fx.isSoundEnabled = false;
     fx.randomSeed = 1;
-    fxEntity.getTransform().localPosition = handPosition;
+    fxEntity.getTransform().localPosition = palmPosition;
     fxEntity.getTransform().localScale = Vector3.fromCopy3(0.08, 0.08, 0.08);
     mainPass.toRenderEffekseerEffects = true;
     mainPass.addEntities([fxEntity]);
@@ -372,6 +394,17 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       lastTime = now;
       clock += dt;
 
+      if (spine && spineRestPosition) {
+        const bob = currentReducedMotion
+          ? 0
+          : Math.sin(clock * IDLE_BOB_SPEED) * IDLE_BOB_AMPLITUDE;
+        spine.getTransform().localPosition = Vector3.fromCopy3(
+          spineRestPosition.x,
+          spineRestPosition.y + bob,
+          spineRestPosition.z
+        );
+      }
+
       const targetY = targetBase.y + (currentReducedMotion ? 0 : Math.sin(clock * 1.3) * 0.08);
       target.getTransform().localPosition = Vector3.fromCopy3(targetBase.x, targetY, targetBase.z);
       if (!currentReducedMotion) {
@@ -388,16 +421,13 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         fire();
       }
 
-      const handWorld = rightHand?.getSceneGraph().worldPosition;
-      const hand = handWorld
-        ? Vector3.fromCopy3(handWorld.x, handWorld.y, handWorld.z)
-        : handPosition;
+      const palm = rightHand ? copyPalmPosition(rightHand) : palmPosition;
       const targetPosition = Vector3.fromCopy3(targetBase.x, targetY, targetBase.z);
-      const direction = directionBetween(hand, targetPosition);
+      const direction = directionBetween(palm, targetPosition);
       const beamStart = Vector3.fromCopy3(
-        hand.x + direction.x * 0.15,
-        hand.y + direction.y * 0.15,
-        hand.z + direction.z * 0.15
+        palm.x + direction.x * 0.03,
+        palm.y + direction.y * 0.03,
+        palm.z + direction.z * 0.03
       );
       const beamEnd = Vector3.fromCopy3(
         targetPosition.x - direction.x * TARGET_RADIUS,
@@ -425,9 +455,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       );
 
       muzzleLight.getTransform().localPosition = Vector3.fromCopy3(
-        hand.x + direction.x * 0.12,
-        hand.y + direction.y * 0.12,
-        hand.z + direction.z * 0.12
+        palm.x + direction.x * 0.04,
+        palm.y + direction.y * 0.04,
+        palm.z + direction.z * 0.04
       );
       muzzleLightComponent.intensity = firePulse * 3.2;
       impactLight.getTransform().localPosition = targetPosition;
@@ -435,9 +465,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
       const palmScale = 1 + firePulse * 0.5;
       palmGlow.getTransform().localPosition = Vector3.fromCopy3(
-        hand.x + direction.x * 0.07,
-        hand.y + direction.y * 0.07,
-        hand.z + direction.z * 0.07
+        palm.x + direction.x * 0.01,
+        palm.y + direction.y * 0.01,
+        palm.z + direction.z * 0.01
       );
       palmGlow.getTransform().localScale = Vector3.fromCopy3(palmScale, palmScale, palmScale);
       palmGlow.getSceneGraph().isVisible = firePulse > 0.001;
@@ -447,9 +477,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       );
 
       fxEntity.getTransform().localPosition = Vector3.fromCopy3(
-        hand.x + direction.x * 0.1,
-        hand.y + direction.y * 0.1,
-        hand.z + direction.z * 0.1
+        palm.x + direction.x * 0.03,
+        palm.y + direction.y * 0.03,
+        palm.z + direction.z * 0.03
       );
       fxEntity.getTransform().localScale = Vector3.fromCopy3(0.08, 0.08, 0.08);
       fxEntity.getSceneGraph().rotation = Quaternion.fromToRotation(
