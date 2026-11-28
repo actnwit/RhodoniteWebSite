@@ -1,6 +1,7 @@
 ---
 import { DemoViewer } from './DemoViewer';
 import { WindowDots } from '../home/SectionHeading';
+import { EDITOR_URL } from '../../consts';
 import type { DemoId, DemoMessages } from './types';
 
 interface Props {
@@ -10,8 +11,9 @@ interface Props {
   description: string;
   tags: string[];
   messages: DemoMessages;
-  aspect?: 'wide' | 'standard';
+  aspect?: 'wide' | 'standard' | 'portrait';
   className?: string;
+  editorNote?: string;
 }
 
 const {
@@ -23,9 +25,19 @@ const {
   messages,
   aspect = 'standard',
   className,
+  editorNote,
 } = Astro.props;
 
-const aspectClass = aspect === 'wide' ? 'aspect-video' : 'aspect-[4/3]';
+const editorNoteParts = editorNote?.split('{RhodoniteEditor}') ?? [];
+const editorNoteBefore = editorNoteParts[0] ?? '';
+const editorNoteAfter = editorNoteParts[1] ?? '';
+
+const aspectClass =
+  aspect === 'wide'
+    ? 'aspect-video'
+    : aspect === 'portrait'
+      ? 'aspect-square sm:aspect-video'
+      : 'aspect-[4/3]';
 const hint = sceneId === 'sponza-tour' ? messages.hintTour : messages.hintOrbit;
 ---
 
@@ -62,6 +74,20 @@ const hint = sceneId === 'sponza-tour' ? messages.hintTour : messages.hintOrbit;
   <div class="p-5">
     <h2 class="font-display text-lg font-semibold tracking-tight text-fg">{title}</h2>
     <p class="mt-2 text-sm leading-relaxed text-muted">{description}</p>
+    {editorNote && (
+      <p class="mt-2 text-sm leading-relaxed text-muted">
+        {editorNoteBefore}
+        <a
+          href={EDITOR_URL}
+          target="_blank"
+          rel="noopener"
+          class="text-rhodo-300 underline-offset-4 transition-colors hover:text-rhodo-200 hover:underline"
+        >
+          RhodoniteEditor
+        </a>
+        {editorNoteAfter}
+      </p>
+    )}
     <div class="mt-4 flex flex-wrap gap-2">
       {tags.map((tag) => (
         <span class="rounded-full border border-line bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide text-muted">

@@ -25,6 +25,18 @@ const messages: DemoMessages = {
   blendTo: t('demos.fox.blend.to'),
   blendLabel: t('demos.fox.blend.label'),
   reset: t('demos.physics.reset'),
+  expressionLabel: t('demos.vrmExpression.expressionLabel'),
+  expressionNeutral: t('demos.vrmExpression.neutral'),
+  expressionHappy: t('demos.vrmExpression.happy'),
+  expressionAngry: t('demos.vrmExpression.angry'),
+  expressionSad: t('demos.vrmExpression.sad'),
+  expressionRelaxed: t('demos.vrmExpression.relaxed'),
+  expressionSurprised: t('demos.vrmExpression.surprised'),
+  wind: t('demos.vrmExpression.wind'),
+  nodeMetallic: t('demos.nodeGraph.metallic'),
+  nodeRoughness: t('demos.nodeGraph.roughness'),
+  nodeBands: t('demos.nodeGraph.bands'),
+  nodeHue: t('demos.nodeGraph.hue'),
 };
 
 const demos: {
@@ -32,7 +44,8 @@ const demos: {
   title: string;
   description: string;
   tags: string[];
-  aspect: 'wide' | 'standard';
+  aspect: 'wide' | 'standard' | 'portrait';
+  editorNote?: string;
 }[] = [
   {
     id: 'pbr-orbs',
@@ -107,6 +120,33 @@ const demos: {
       t('demos.tech.animated'),
     ],
     aspect: 'wide',
+  },
+  {
+    id: 'vrm-expression',
+    title: t('demos.vrmExpression.title'),
+    description: t('demos.vrmExpression.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.vrm'),
+      t('demos.tech.expressions'),
+      t('demos.tech.springBone'),
+      t('demos.tech.mtoon'),
+    ],
+    aspect: 'portrait',
+  },
+  {
+    id: 'node-graph',
+    title: t('demos.nodeGraph.title'),
+    description: t('demos.nodeGraph.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.nodeMaterial'),
+      t('demos.tech.pbr'),
+      t('demos.tech.ibl'),
+      t('demos.tech.shadows'),
+    ],
+    aspect: 'portrait',
+    editorNote: t('demos.nodeGraph.editorNote'),
   },
 ];
 
@@ -225,6 +265,27 @@ const credits = [
         tags={demos[6].tags}
         messages={messages}
         aspect={demos[6].aspect}
+      />
+
+      <DemoCard
+        sceneId={demos[7].id}
+        index={8}
+        title={demos[7].title}
+        description={demos[7].description}
+        tags={demos[7].tags}
+        messages={messages}
+        aspect={demos[7].aspect}
+      />
+
+      <DemoCard
+        sceneId={demos[8].id}
+        index={9}
+        title={demos[8].title}
+        description={demos[8].description}
+        tags={demos[8].tags}
+        messages={messages}
+        aspect={demos[8].aspect}
+        editorNote={demos[8].editorNote}
       />
     </div>
 

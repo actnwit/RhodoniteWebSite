@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getDpr, isWebGL2Available, isWebGpuAvailable } from './lib/webgl';
-import type { CreateDemoSceneOptions, DemoId, DemoMessages, DemoSceneHandle } from './types';
+import type {
+  CreateDemoSceneOptions,
+  DemoId,
+  DemoMessages,
+  DemoSceneHandle,
+  NodeGraphParameter,
+} from './types';
 
 interface DemoViewerProps {
   sceneId: DemoId;
@@ -23,16 +29,81 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   'animated-fox': () => import('./scenes/animatedFox'),
   'iridescent-dish': () => import('./scenes/iridescentDish'),
   'instanced-vrm': () => import('./scenes/instancedVrm'),
+  'vrm-expression': () => import('./scenes/vrmExpression'),
   physics: () => import('./scenes/physics'),
   raymarching: () => import('./scenes/raymarching'),
+  'node-graph': () => import('./scenes/nodeGraph'),
   'sponza-tour': () => import('./scenes/sponzaTour'),
 };
+
+const VRM_EXPRESSIONS: { name: string; labelKey: keyof DemoMessages }[] = [
+  { name: 'neutral', labelKey: 'expressionNeutral' },
+  { name: 'happy', labelKey: 'expressionHappy' },
+  { name: 'angry', labelKey: 'expressionAngry' },
+  { name: 'sad', labelKey: 'expressionSad' },
+  { name: 'relaxed', labelKey: 'expressionRelaxed' },
+  { name: 'surprised', labelKey: 'expressionSurprised' },
+];
+
+type NodeParams = Record<NodeGraphParameter, number>;
+
+const DEFAULT_NODE_PARAMS: NodeParams = {
+  metallic: 0.85,
+  roughness: 0.18,
+  bandFrequency: 18,
+  hue: 190,
+};
+
+const NODE_CONTROLS: {
+  name: NodeGraphParameter;
+  labelKey: keyof DemoMessages;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+}[] = [
+  {
+    name: 'metallic',
+    labelKey: 'nodeMetallic',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    format: value => `${Math.round(value * 100)}%`,
+  },
+  {
+    name: 'roughness',
+    labelKey: 'nodeRoughness',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    format: value => `${Math.round(value * 100)}%`,
+  },
+  {
+    name: 'bandFrequency',
+    labelKey: 'nodeBands',
+    min: 2,
+    max: 40,
+    step: 1,
+    format: value => `${Math.round(value)}`,
+  },
+  {
+    name: 'hue',
+    labelKey: 'nodeHue',
+    min: 0,
+    max: 360,
+    step: 1,
+    format: value => `${Math.round(value)}°`,
+  },
+];
 
 export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaLabel }) => {
   const [status, setStatus] = useState<Status>('idle');
   const [dataSaver, setDataSaver] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [blend, setBlend] = useState(0.5);
+  const [expression, setExpression] = useState('neutral');
+  const [wind, setWind] = useState(0);
+  const [nodeParams, setNodeParams] = useState<NodeParams>(DEFAULT_NODE_PARAMS);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -44,6 +115,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const disposedRef = useRef(false);
   const statusRef = useRef<Status>('idle');
   const blendRef = useRef(0.5);
+  const expressionRef = useRef('neutral');
+  const windRef = useRef(0);
+  const nodeParamsRef = useRef<NodeParams>(DEFAULT_NODE_PARAMS);
 
   const updateStatus = useCallback((next: Status) => {
     statusRef.current = next;
@@ -96,6 +170,11 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
 
       handleRef.current = handle;
       handle.setBlendRatio?.(blendRef.current);
+      handle.setExpression?.(expressionRef.current);
+      handle.setWind?.(windRef.current);
+      for (const control of NODE_CONTROLS) {
+        handle.setNodeParameter?.(control.name, nodeParamsRef.current[control.name]);
+      }
       if (visibleRef.current && pageVisibleRef.current) handle.start();
     } catch (error) {
       console.error('[Rhodonite demo] failed to initialize', error);
@@ -263,9 +342,31 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     handleRef.current?.setBlendRatio?.(value);
   }, []);
 
+  const handleExpressionSelect = useCallback((name: string) => {
+    expressionRef.current = name;
+    setExpression(name);
+    handleRef.current?.setExpression?.(name);
+  }, []);
+
+  const handleWindChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = Number(event.currentTarget.value) / 100;
+    windRef.current = value;
+    setWind(value);
+    handleRef.current?.setWind?.(value);
+  }, []);
+
+  const handleNodeParamChange = useCallback((name: NodeGraphParameter, value: number) => {
+    const next = { ...nodeParamsRef.current, [name]: value };
+    nodeParamsRef.current = next;
+    setNodeParams(next);
+    handleRef.current?.setNodeParameter?.(name, value);
+  }, []);
+
   const hasBlend = sceneId === 'animated-fox';
   const hasReset = sceneId === 'physics';
   const hasTour = sceneId === 'sponza-tour';
+  const hasExpression = sceneId === 'vrm-expression';
+  const hasNodeGraph = sceneId === 'node-graph';
 
   return (
     <div
@@ -322,6 +423,84 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         >
           {messages.reset}
         </button>
+      )}
+
+      {status === 'ready' && hasExpression && (
+        <div className="absolute inset-x-3 bottom-3 rounded-xl border border-line bg-ink-900/85 p-3 backdrop-blur">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={messages.expressionLabel}
+          >
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-subtle">
+              {messages.expressionLabel}
+            </span>
+            {VRM_EXPRESSIONS.map(option => {
+              const active = expression === option.name;
+              return (
+                <button
+                  key={option.name}
+                  type="button"
+                  onClick={() => handleExpressionSelect(option.name)}
+                  aria-pressed={active}
+                  className={`min-h-8 rounded-md border px-2.5 py-1 text-[11px] transition-colors ${
+                    active
+                      ? 'border-rhodo-400/60 bg-rhodo-500/20 text-rhodo-100'
+                      : 'border-line bg-ink-950/40 text-muted hover:border-line-strong hover:text-fg'
+                  }`}
+                >
+                  {messages[option.labelKey]}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2.5 flex items-center gap-3">
+            <span className="w-10 shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+              {messages.wind}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={Math.round(wind * 100)}
+              onChange={handleWindChange}
+              aria-label={messages.wind}
+              className="h-1.5 flex-1 cursor-pointer accent-rhodo-400"
+            />
+            <span className="w-8 text-right font-mono text-[10px] text-rhodo-300">
+              {Math.round(wind * 100)}%
+            </span>
+          </div>
+        </div>
+      )}
+
+      {status === 'ready' && hasNodeGraph && (
+        <div className="absolute inset-x-3 bottom-3 rounded-xl border border-line bg-ink-900/85 p-3 backdrop-blur">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+            {NODE_CONTROLS.map(control => (
+              <label key={control.name} className="flex flex-col gap-1">
+                <span className="flex items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                  <span>{messages[control.labelKey]}</span>
+                  <span className="text-rhodo-300">
+                    {control.format(nodeParams[control.name])}
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={control.min}
+                  max={control.max}
+                  step={control.step}
+                  value={nodeParams[control.name]}
+                  onChange={event =>
+                    handleNodeParamChange(control.name, Number(event.currentTarget.value))
+                  }
+                  className="h-1.5 w-full cursor-pointer accent-rhodo-400"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
       )}
 
       {status === 'idle' && dataSaver && (
