@@ -1,0 +1,376 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getDpr, isWebGL2Available, isWebGpuAvailable } from './lib/webgl';
+import type { CreateDemoSceneOptions, DemoId, DemoMessages, DemoSceneHandle } from './types';
+
+interface DemoViewerProps {
+  sceneId: DemoId;
+  messages: DemoMessages;
+  ariaLabel: string;
+}
+
+type Status = 'idle' | 'loading' | 'ready' | 'error' | 'unsupported' | 'contextLost';
+
+type SceneModule = {
+  createScene: (options: CreateDemoSceneOptions) => Promise<DemoSceneHandle>;
+};
+
+/**
+ * Dynamic imports keep Rhodonite out of the page bundle until a demo is
+ * actually hydrated (Astro's client:visible) and initialized.
+ */
+const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
+  'pbr-orbs': () => import('./scenes/pbrOrbs'),
+  'animated-fox': () => import('./scenes/animatedFox'),
+  'iridescent-dish': () => import('./scenes/iridescentDish'),
+  'instanced-vrm': () => import('./scenes/instancedVrm'),
+  physics: () => import('./scenes/physics'),
+  raymarching: () => import('./scenes/raymarching'),
+  'sponza-tour': () => import('./scenes/sponzaTour'),
+};
+
+export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaLabel }) => {
+  const [status, setStatus] = useState<Status>('idle');
+  const [dataSaver, setDataSaver] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [blend, setBlend] = useState(0.5);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const handleRef = useRef<DemoSceneHandle | null>(null);
+  const initializedRef = useRef(false);
+  const visibleRef = useRef(false);
+  const pageVisibleRef = useRef(true);
+  const reducedMotionRef = useRef(false);
+  const disposedRef = useRef(false);
+  const statusRef = useRef<Status>('idle');
+  const blendRef = useRef(0.5);
+
+  const updateStatus = useCallback((next: Status) => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+
+  const initScene = useCallback(async () => {
+    if (initializedRef.current || statusRef.current === 'unsupported') return;
+
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    initializedRef.current = true;
+    updateStatus('loading');
+
+    const rect = container.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const dpr = getDpr(width);
+    const reducedMotion = reducedMotionRef.current;
+
+    try {
+      const module = await LOADERS[sceneId]();
+      if (disposedRef.current) return;
+
+      const handle = await module.createScene({
+        canvas,
+        width,
+        height,
+        dpr,
+        reducedMotion,
+        onFirstFrame: () => {
+          if (!disposedRef.current) updateStatus('ready');
+        },
+      });
+
+      if (disposedRef.current) {
+        handle.destroy();
+        return;
+      }
+
+      handleRef.current = handle;
+      handle.setBlendRatio?.(blendRef.current);
+      if (visibleRef.current && pageVisibleRef.current) handle.start();
+    } catch (error) {
+      console.error('[Rhodonite demo] failed to initialize', error);
+      initializedRef.current = false;
+      if (!disposedRef.current) updateStatus('error');
+    }
+  }, [sceneId, updateStatus]);
+
+  // Owns the scene lifetime. Declared first so the cleanup runs last-in-first-out.
+  useEffect(() => {
+    disposedRef.current = false;
+    return () => {
+      disposedRef.current = true;
+      handleRef.current?.destroy();
+      handleRef.current = null;
+      initializedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => {
+      reducedMotionRef.current = media.matches;
+      handleRef.current?.setReducedMotion(media.matches);
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+
+  useEffect(() => {
+    const requiresWebGpu = sceneId === 'sponza-tour';
+    const supported = requiresWebGpu ? isWebGpuAvailable() : isWebGL2Available();
+    if (!supported) {
+      updateStatus('unsupported');
+      return;
+    }
+
+    const connection = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    const slow =
+      connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g';
+    if (connection?.saveData || slow) setDataSaver(true);
+  }, [sceneId, updateStatus]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+
+        visibleRef.current = entry.isIntersecting;
+        const handle = handleRef.current;
+
+        if (entry.isIntersecting) {
+          if (!initializedRef.current && !dataSaver) {
+            void initScene();
+          } else if (handle && pageVisibleRef.current) {
+            handle.start();
+          }
+        } else {
+          handle?.stop();
+        }
+      },
+      { rootMargin: '200px', threshold: 0.1 }
+    );
+
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [attempt, dataSaver, initScene]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      pageVisibleRef.current = document.visibilityState === 'visible';
+      const handle = handleRef.current;
+      if (!handle) return;
+      if (pageVisibleRef.current && visibleRef.current) handle.start();
+      else handle.stop();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let timer: number | undefined;
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const handle = handleRef.current;
+        if (!handle) return;
+        const rect = container.getBoundingClientRect();
+        const width = Math.max(1, rect.width);
+        const height = Math.max(1, rect.height);
+        handle.resize(width, height, getDpr(width));
+      }, 100);
+    });
+
+    observer.observe(container);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      handleRef.current?.stop();
+      updateStatus('contextLost');
+    };
+
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    return () => canvas.removeEventListener('webglcontextlost', onContextLost);
+  }, [updateStatus]);
+
+  const retry = useCallback(() => {
+    handleRef.current?.destroy();
+    handleRef.current = null;
+    initializedRef.current = false;
+    updateStatus('idle');
+    setAttempt((value) => value + 1);
+  }, [updateStatus]);
+
+  const loadNow = useCallback(() => {
+    setDataSaver(false);
+    if (!initializedRef.current) void initScene();
+  }, [initScene]);
+
+  const reload = useCallback(() => {
+    window.location.reload();
+  }, []);
+
+  const handleBlendChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const value = Number(event.currentTarget.value) / 100;
+    blendRef.current = value;
+    setBlend(value);
+    handleRef.current?.setBlendRatio?.(value);
+  }, []);
+
+  const hasBlend = sceneId === 'animated-fox';
+  const hasReset = sceneId === 'physics';
+  const hasTour = sceneId === 'sponza-tour';
+
+  return (
+    <div
+      ref={containerRef}
+      className="absolute inset-0 overflow-hidden bg-ink-950 bg-[radial-gradient(circle_at_50%_35%,rgba(233,97,143,0.10),transparent_60%)]"
+      data-demo-state={status}
+      data-demo-scene={sceneId}
+    >
+      <canvas
+        ref={canvasRef}
+        className="block h-full w-full touch-pan-y outline-none"
+        role="application"
+        aria-label={ariaLabel}
+        aria-busy={status === 'loading'}
+        aria-keyshortcuts={hasTour ? undefined : 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'}
+        tabIndex={0}
+      />
+
+      {status === 'ready' && (
+        <div className="pointer-events-none absolute left-3 top-3 flex">
+          <span className="rounded-md border border-line bg-ink-900/75 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur">
+            {hasTour ? messages.hintTour : messages.hintOrbit}
+          </span>
+        </div>
+      )}
+
+      {status === 'ready' && hasBlend && (
+        <div className="absolute inset-x-3 bottom-3 rounded-xl border border-line bg-ink-900/80 p-3 backdrop-blur">
+          <div className="flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+            <span>{messages.blendFrom}</span>
+            <span className="text-rhodo-300" aria-hidden="true">
+              {Math.round(blend * 100)}%
+            </span>
+            <span>{messages.blendTo}</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(blend * 100)}
+            onChange={handleBlendChange}
+            aria-label={messages.blendLabel}
+            className="mt-2 h-1.5 w-full cursor-pointer accent-rhodo-400"
+          />
+        </div>
+      )}
+
+      {status === 'ready' && hasReset && (
+        <button
+          type="button"
+          onClick={retry}
+          className="absolute bottom-3 right-3 min-h-10 rounded-lg border border-line bg-ink-900/80 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur transition-colors hover:border-line-strong hover:text-fg"
+        >
+          {messages.reset}
+        </button>
+      )}
+
+      {status === 'idle' && dataSaver && (
+        <div className="absolute inset-0 grid place-items-center bg-ink-950/80 p-6 text-center">
+          <div>
+            <p className="max-w-xs text-sm leading-relaxed text-muted">{messages.dataSaver}</p>
+            <button
+              type="button"
+              onClick={loadNow}
+              className="mt-4 rounded-lg border border-rhodo-500/40 bg-rhodo-500/10 px-4 py-2 text-sm font-medium text-rhodo-200 transition-colors hover:bg-rhodo-500/20"
+            >
+              {messages.load}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {status === 'loading' && (
+        <div
+          className="absolute inset-0 grid place-items-center bg-ink-950/70"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-3 rounded-lg border border-line bg-ink-900/80 px-4 py-3 text-sm text-muted backdrop-blur">
+            <span
+              className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-rhodo-400"
+              aria-hidden="true"
+            />
+            {messages.loading}
+          </div>
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="absolute inset-0 grid place-items-center bg-ink-950/85 p-6 text-center" role="alert">
+          <div>
+            <p className="max-w-xs text-sm leading-relaxed text-muted">{messages.error}</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="mt-4 rounded-lg border border-rhodo-500/40 bg-rhodo-500/10 px-4 py-2 text-sm font-medium text-rhodo-200 transition-colors hover:bg-rhodo-500/20"
+            >
+              {messages.retry}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {status === 'unsupported' && (
+        <div className="absolute inset-0 grid place-items-center bg-ink-950/85 p-6 text-center" role="alert">
+          <p className="max-w-xs text-sm leading-relaxed text-muted">
+            {hasTour ? messages.unsupportedWebGpu : messages.unsupported}
+          </p>
+        </div>
+      )}
+
+      {status === 'contextLost' && (
+        <div className="absolute inset-0 grid place-items-center bg-ink-950/85 p-6 text-center" role="alert">
+          <div>
+            <p className="max-w-xs text-sm leading-relaxed text-muted">{messages.contextLost}</p>
+            <button
+              type="button"
+              onClick={reload}
+              className="mt-4 rounded-lg border border-rhodo-500/40 bg-rhodo-500/10 px-4 py-2 text-sm font-medium text-rhodo-200 transition-colors hover:bg-rhodo-500/20"
+            >
+              {messages.reload}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <p className="sr-only">{hasTour ? messages.hintTour : messages.hintKeyboard}</p>
+    </div>
+  );
+};

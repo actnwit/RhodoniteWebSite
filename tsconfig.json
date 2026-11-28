@@ -5,7 +5,8 @@
     "**/*"
   ],
   "exclude": [
-    "dist"
+    "dist",
+    "public/demos/vendor"
   ],
   "compilerOptions": {
     "jsx": "react-jsx",
