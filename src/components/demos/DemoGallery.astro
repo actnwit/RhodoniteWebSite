@@ -45,6 +45,7 @@ const demos: {
   description: string;
   tags: string[];
   aspect: 'wide' | 'standard' | 'portrait';
+  editorNote?: string;
 }[] = [
   {
     id: 'pbr-orbs',
@@ -145,6 +146,7 @@ const demos: {
       t('demos.tech.shadows'),
     ],
     aspect: 'portrait',
+    editorNote: t('demos.nodeGraph.editorNote'),
   },
 ];
 
@@ -283,6 +285,7 @@ const credits = [
         tags={demos[8].tags}
         messages={messages}
         aspect={demos[8].aspect}
+        editorNote={demos[8].editorNote}
       />
     </div>
 
