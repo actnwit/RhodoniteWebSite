@@ -1,6 +1,6 @@
 # Effekseer runtime (WebGL2)
 
-Vendored for the **VRM Hand Laser** demo. These files are the EffekseerForWeb
+Vendored for the **VRM Hand Laser using Effekseer** demo. These files are the EffekseerForWeb
 runtime as shipped in the RhodoniteTS 0.26 `vendor/` directory. Only the WebGL2
 runtime is hosted; the demo runs on WebGL2 and does not load the WebGPU runtime.
 
