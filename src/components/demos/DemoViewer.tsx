@@ -68,7 +68,11 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
 
     try {
       const module = await LOADERS[sceneId]();
-      if (disposedRef.current) return;
+      if (disposedRef.current || !visibleRef.current || !pageVisibleRef.current) {
+        initializedRef.current = false;
+        if (!disposedRef.current) updateStatus('idle');
+        return;
+      }
 
       const handle = await module.createScene({
         canvas,
@@ -77,12 +81,16 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         dpr,
         reducedMotion,
         onFirstFrame: () => {
-          if (!disposedRef.current) updateStatus('ready');
+          if (!disposedRef.current && visibleRef.current && pageVisibleRef.current) {
+            updateStatus('ready');
+          }
         },
       });
 
-      if (disposedRef.current) {
+      if (disposedRef.current || !visibleRef.current || !pageVisibleRef.current) {
         handle.destroy();
+        initializedRef.current = false;
+        if (!disposedRef.current) updateStatus('idle');
         return;
       }
 
@@ -92,9 +100,20 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     } catch (error) {
       console.error('[Rhodonite demo] failed to initialize', error);
       initializedRef.current = false;
-      if (!disposedRef.current) updateStatus('error');
+      if (!disposedRef.current) {
+        updateStatus(visibleRef.current && pageVisibleRef.current ? 'error' : 'idle');
+      }
     }
   }, [sceneId, updateStatus]);
+
+  const destroyScene = useCallback(() => {
+    handleRef.current?.destroy();
+    handleRef.current = null;
+    initializedRef.current = false;
+    if (statusRef.current !== 'unsupported') {
+      updateStatus('idle');
+    }
+  }, [updateStatus]);
 
   // Owns the scene lifetime. Declared first so the cleanup runs last-in-first-out.
   useEffect(() => {
@@ -155,7 +174,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
             handle.start();
           }
         } else {
-          handle?.stop();
+          // Destroy the engine and its GPU resources while the demo is offscreen.
+          // On iOS Safari this is required to stay below the page's memory limit.
+          destroyScene();
         }
       },
       { rootMargin: '200px', threshold: 0.1 }
@@ -163,20 +184,25 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
 
     observer.observe(container);
     return () => observer.disconnect();
-  }, [attempt, dataSaver, initScene]);
+  }, [attempt, dataSaver, initScene, destroyScene]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
       pageVisibleRef.current = document.visibilityState === 'visible';
-      const handle = handleRef.current;
-      if (!handle) return;
-      if (pageVisibleRef.current && visibleRef.current) handle.start();
-      else handle.stop();
+      if (pageVisibleRef.current) {
+        if (visibleRef.current) {
+          if (!initializedRef.current && !dataSaver) void initScene();
+          else handleRef.current?.start();
+        }
+      } else {
+        // Free the GPU resources when the tab is hidden as well.
+        destroyScene();
+      }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
+  }, [dataSaver, initScene, destroyScene]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -217,12 +243,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   }, [updateStatus]);
 
   const retry = useCallback(() => {
-    handleRef.current?.destroy();
-    handleRef.current = null;
-    initializedRef.current = false;
-    updateStatus('idle');
+    destroyScene();
     setAttempt((value) => value + 1);
-  }, [updateStatus]);
+  }, [destroyScene]);
 
   const loadNow = useCallback(() => {
     setDataSaver(false);
