@@ -22,6 +22,7 @@ const messages: DemoMessages = {
   blendFrom: t('demos.fox.blend.from'),
   blendTo: t('demos.fox.blend.to'),
   blendLabel: t('demos.fox.blend.label'),
+  reset: t('demos.physics.reset'),
 };
 
 const demos: {
@@ -64,6 +65,19 @@ const demos: {
     ],
     aspect: 'wide',
   },
+  {
+    id: 'physics',
+    title: t('demos.physics.title'),
+    description: t('demos.physics.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.physics'),
+      t('demos.tech.rapier'),
+      t('demos.tech.shadows'),
+      t('demos.tech.ibl'),
+    ],
+    aspect: 'wide',
+  },
 ];
 
 const credits = [
@@ -82,6 +96,10 @@ const credits = [
   {
     label: t('demos.credits.vrma'),
     href: 'https://quaternius.com/packs/universalanimationlibrary.html',
+  },
+  {
+    label: t('demos.credits.rapier'),
+    href: 'https://github.com/dimforge/rapier.js',
   },
   {
     label: t('demos.credits.ibl'),
@@ -143,6 +161,16 @@ const credits = [
         tags={demos[3].tags}
         messages={messages}
         aspect={demos[3].aspect}
+      />
+
+      <DemoCard
+        sceneId={demos[4].id}
+        index={5}
+        title={demos[4].title}
+        description={demos[4].description}
+        tags={demos[4].tags}
+        messages={messages}
+        aspect={demos[4].aspect}
       />
     </div>
 

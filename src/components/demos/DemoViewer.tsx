@@ -23,6 +23,7 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   'animated-fox': () => import('./scenes/animatedFox'),
   'iridescent-dish': () => import('./scenes/iridescentDish'),
   'instanced-vrm': () => import('./scenes/instancedVrm'),
+  physics: () => import('./scenes/physics'),
 };
 
 export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaLabel }) => {
@@ -236,6 +237,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   }, []);
 
   const hasBlend = sceneId === 'animated-fox';
+  const hasReset = sceneId === 'physics';
 
   return (
     <div
@@ -282,6 +284,16 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
             className="mt-2 h-1.5 w-full cursor-pointer accent-rhodo-400"
           />
         </div>
+      )}
+
+      {status === 'ready' && hasReset && (
+        <button
+          type="button"
+          onClick={retry}
+          className="absolute bottom-3 right-3 min-h-10 rounded-lg border border-line bg-ink-900/80 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur transition-colors hover:border-line-strong hover:text-fg"
+        >
+          {messages.reset}
+        </button>
       )}
 
       {status === 'idle' && dataSaver && (

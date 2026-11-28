@@ -1,4 +1,4 @@
-export type DemoId = 'pbr-orbs' | 'animated-fox' | 'iridescent-dish' | 'instanced-vrm';
+export type DemoId = 'pbr-orbs' | 'animated-fox' | 'iridescent-dish' | 'instanced-vrm' | 'physics';
 
 export interface DemoMessages {
   loading: string;
@@ -14,6 +14,7 @@ export interface DemoMessages {
   blendFrom: string;
   blendTo: string;
   blendLabel: string;
+  reset: string;
 }
 
 export interface DemoSceneHandle {
