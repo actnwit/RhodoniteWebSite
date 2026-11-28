@@ -3,8 +3,8 @@ import {
   LightType,
   MeshRendererComponent,
   RenderPass,
+  Scalar,
   ShadowSystem,
-  Vector2,
   Vector3,
   Vector4,
   createLightWithCameraEntity,
@@ -36,7 +36,8 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
     floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.24, 0.22, 0.28, 1));
-    floorMaterial.setParameter('metallicRoughnessFactor', Vector2.fromCopy2(0, 0.6));
+    floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
+    floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.6));
 
     const floor = createPlane(engine, {
       width: 12,
@@ -61,8 +62,12 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         const material = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
         material.setParameter('baseColorFactor', Vector4.fromCopy4(color[0], color[1], color[2], 1));
         material.setParameter(
-          'metallicRoughnessFactor',
-          Vector2.fromCopy2(metallicValues[row], roughnessValues[col])
+          'metallicFactor',
+          Scalar.fromCopyNumber(metallicValues[row])
+        );
+        material.setParameter(
+          'roughnessFactor',
+          Scalar.fromCopyNumber(roughnessValues[col])
         );
 
         const sphere = createSphere(engine, {
