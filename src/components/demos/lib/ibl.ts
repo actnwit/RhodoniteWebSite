@@ -2,12 +2,15 @@ import { CubeTexture, HdriFormat, type Engine } from 'rhodonite';
 
 /**
  * Wooden Lounge HDRI (Poly Haven, CC0 1.0).
- * The GCS asset stores the prefiltered diffuse, specular and environment
- * cubemaps as linear HDR faces. GCS CORS allows https://librn.com and
- * http://localhost:4321.
+ *
+ * The prefiltered diffuse/specular/environment cubemaps are stored as RGBE
+ * PNGs and served from the site's own `public/` directory. RGBE PNGs are plain
+ * RGBA8 textures, so they work on iOS WebGL where HDR/half-float cubemaps are
+ * not usable as IBL sources. The RGBE source data was converted from the
+ * project's HDR cubemaps and verified byte-for-byte against the existing
+ * Shanghai Bund RGBE PNG conversion.
  */
-const IBL_BASE =
-  'https://storage.googleapis.com/emadurandal-3d.appspot.com/rhodonite/assets/ibl/wooden_lounge';
+const IBL_BASE = `${import.meta.env.BASE_URL}demos/assets/ibl/wooden_lounge`;
 
 export interface DemoIBL {
   diffuse: CubeTexture;
@@ -29,20 +32,20 @@ export async function loadDemoIBL(
       baseUrl: `${IBL_BASE}/diffuse/diffuse`,
       mipmapLevelNumber: 1,
       isNamePosNeg: true,
-      hdriFormat: HdriFormat.HDR_LINEAR,
+      hdriFormat: HdriFormat.RGBE_PNG,
     }),
     CubeTexture.loadFromUrl(engine, {
       baseUrl: `${IBL_BASE}/specular/specular`,
       mipmapLevelNumber: 10,
       isNamePosNeg: true,
-      hdriFormat: HdriFormat.HDR_LINEAR,
+      hdriFormat: HdriFormat.RGBE_PNG,
     }),
     withEnvironment
       ? CubeTexture.loadFromUrl(engine, {
           baseUrl: `${IBL_BASE}/environment/environment`,
           mipmapLevelNumber: 1,
           isNamePosNeg: true,
-          hdriFormat: HdriFormat.HDR_LINEAR,
+          hdriFormat: HdriFormat.RGBE_PNG,
         })
       : Promise.resolve(undefined),
   ]);
