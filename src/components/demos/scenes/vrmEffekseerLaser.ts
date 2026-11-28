@@ -41,7 +41,9 @@ const AUTO_INTERVAL = 1.4;
 const BEAM_COLOR = Vector4.fromCopy4(0.35, 0.9, 1.0, 1);
 const EFFECT_FORWARD_LOCAL = Vector3.fromCopy3(0, 0, 1);
 const RIGHT_WRIST_BEND = -1.2;
-const PALM_LOCAL = Vector3.fromCopy3(0.06, 0, 0.025);
+// The hand bone sits at the wrist. Fingers extend along -X in hand-local
+// space, the palm surface faces -Y, and Z spans the palm width.
+const PALM_LOCAL = Vector3.fromCopy3(-0.035, -0.008, 0.0);
 const IDLE_BOB_AMPLITUDE = 0.02;
 const IDLE_BOB_SPEED = 1.3;
 
