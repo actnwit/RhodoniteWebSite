@@ -43,6 +43,7 @@ export async function createDemoWebGpuEngine(canvas: HTMLCanvasElement): Promise
       maxLightNumber: 6,
       maxLightListLength: 1024,
       lightAutoRangeThreshold: 0.01,
+      lightRangeScale: 0.8,
     }),
   });
 }
