@@ -78,6 +78,20 @@ const demos: {
     ],
     aspect: 'wide',
   },
+  {
+    id: 'raymarching',
+    title: t('demos.raymarching.title'),
+    description: t('demos.raymarching.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.raymarching'),
+      t('demos.tech.sdf'),
+      t('demos.tech.pbr'),
+      t('demos.tech.transmission'),
+      t('demos.tech.shadows'),
+    ],
+    aspect: 'wide',
+  },
 ];
 
 const credits = [
@@ -171,6 +185,16 @@ const credits = [
         tags={demos[4].tags}
         messages={messages}
         aspect={demos[4].aspect}
+      />
+
+      <DemoCard
+        sceneId={demos[5].id}
+        index={6}
+        title={demos[5].title}
+        description={demos[5].description}
+        tags={demos[5].tags}
+        messages={messages}
+        aspect={demos[5].aspect}
       />
     </div>
 

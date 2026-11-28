@@ -24,6 +24,7 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   'iridescent-dish': () => import('./scenes/iridescentDish'),
   'instanced-vrm': () => import('./scenes/instancedVrm'),
   physics: () => import('./scenes/physics'),
+  raymarching: () => import('./scenes/raymarching'),
 };
 
 export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaLabel }) => {
