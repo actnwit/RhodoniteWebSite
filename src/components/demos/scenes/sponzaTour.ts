@@ -1,9 +1,10 @@
 import {
   AnimationComponent,
+  CameraComponent,
   ForwardRenderPipeline,
   GltfImporter,
   MeshRendererComponent,
-  type CameraComponent,
+  type CameraComponent as CameraComponentType,
   type Frame,
 } from 'rhodonite';
 import { createDemoWebGpuEngine } from '../lib/engine';
@@ -61,7 +62,20 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     pipeline.setExpressions([expression], { isTransmission: false });
 
     const mainPass = expression.renderPasses[0];
-    const camera = mainPass?.cameraComponent as CameraComponent | undefined;
+    // The glTF Expression leaves its render pass camera unset, so the imported
+    // TourCamera is the camera the engine renders with. It keeps the glTF's
+    // square projection (aspect 1) unless it is updated here, which stretches
+    // the image horizontally at the card's 16:9 aspect.
+    const cameras = engine.componentRepository.getComponentsWithType(
+      CameraComponent
+    ) as CameraComponentType[];
+    const tourCamera =
+      cameras.find((component) => component.fovy === 50 && component.zFar === 200) ??
+      cameras[cameras.length - 1];
+    const camera = (mainPass?.cameraComponent as CameraComponentType | undefined) ?? tourCamera;
+    if (mainPass != null && mainPass.cameraComponent == null && tourCamera != null) {
+      mainPass.cameraComponent = tourCamera;
+    }
     if (camera != null) {
       camera.aspect = width / height;
     }
