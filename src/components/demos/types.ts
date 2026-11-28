@@ -3,9 +3,13 @@ export type DemoId =
   | 'animated-fox'
   | 'iridescent-dish'
   | 'instanced-vrm'
+  | 'vrm-expression'
   | 'physics'
   | 'raymarching'
+  | 'node-graph'
   | 'sponza-tour';
+
+export type NodeGraphParameter = 'metallic' | 'roughness' | 'bandFrequency' | 'hue';
 
 export interface DemoMessages {
   loading: string;
@@ -24,6 +28,18 @@ export interface DemoMessages {
   blendTo: string;
   blendLabel: string;
   reset: string;
+  expressionLabel: string;
+  expressionNeutral: string;
+  expressionHappy: string;
+  expressionAngry: string;
+  expressionSad: string;
+  expressionRelaxed: string;
+  expressionSurprised: string;
+  wind: string;
+  nodeMetallic: string;
+  nodeRoughness: string;
+  nodeBands: string;
+  nodeHue: string;
 }
 
 export interface DemoSceneHandle {
@@ -39,6 +55,12 @@ export interface DemoSceneHandle {
   setReducedMotion(reduced: boolean): void;
   /** Blends between the scene's two animation tracks. 0 = first, 1 = second. */
   setBlendRatio?(ratio: number): void;
+  /** Selects a VRM preset expression. 'neutral' clears the emotion weights. */
+  setExpression?(name: string): void;
+  /** Applies wind to the VRM spring bones. 0 = still air, 1 = strong wind. */
+  setWind?(strength: number): void;
+  /** Updates a live shader-graph uniform. */
+  setNodeParameter?(name: NodeGraphParameter, value: number): void;
 }
 
 export interface CreateDemoSceneOptions {

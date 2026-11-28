@@ -10,7 +10,7 @@ interface Props {
   description: string;
   tags: string[];
   messages: DemoMessages;
-  aspect?: 'wide' | 'standard';
+  aspect?: 'wide' | 'standard' | 'portrait';
   className?: string;
 }
 
@@ -25,7 +25,12 @@ const {
   className,
 } = Astro.props;
 
-const aspectClass = aspect === 'wide' ? 'aspect-video' : 'aspect-[4/3]';
+const aspectClass =
+  aspect === 'wide'
+    ? 'aspect-video'
+    : aspect === 'portrait'
+      ? 'aspect-square sm:aspect-video'
+      : 'aspect-[4/3]';
 const hint = sceneId === 'sponza-tour' ? messages.hintTour : messages.hintOrbit;
 ---
 
