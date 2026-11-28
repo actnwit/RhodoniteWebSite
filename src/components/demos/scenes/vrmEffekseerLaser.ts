@@ -32,7 +32,9 @@ const VRM_URL =
 const LASER_URL = `${import.meta.env.BASE_URL}demos/assets/effekseer/laser01/Laser01.efkefc`;
 
 const PEDESTAL_TOP = 0.15;
-const TARGET_DISTANCE = 1.4;
+const TARGET_YAW = -Math.PI * 0.2;
+const TARGET_DISTANCE = 2.0;
+const TARGET_HEIGHT = 1.5;
 const TARGET_RADIUS = 0.38;
 const FIRE_DURATION = 1.0;
 const AUTO_INTERVAL = 1.4;
@@ -60,6 +62,53 @@ function directionBetween(from: Vector3, to: Vector3): Vector3 {
   return Vector3.fromCopy3(dx / length, dy / length, dz / length);
 }
 
+function copyWorldPosition(entity: ISceneGraphEntity): Vector3 {
+  // SceneGraphComponent.worldPosition returns a shared temporary vector.
+  const position = entity.getSceneGraph().worldPosition;
+  return Vector3.fromCopy3(position.x, position.y, position.z);
+}
+
+/**
+ * Applies an additive local-space Euler offset to a bone without discarding
+ * the VRM rest rotation.
+ */
+function applyLocalOffset(
+  entity: ISceneGraphEntity | undefined,
+  x: number,
+  y: number,
+  z: number
+) {
+  if (!entity) return;
+  const rest = Quaternion.fromCopyQuaternion(entity.getTransform().localRotation);
+  const offset = Quaternion.multiply(
+    Quaternion.multiply(
+      Quaternion.fromAxisAngle(Vector3.fromCopy3(0, 0, 1), z),
+      Quaternion.fromAxisAngle(Vector3.fromCopy3(0, 1, 0), y)
+    ),
+    Quaternion.fromAxisAngle(Vector3.fromCopy3(1, 0, 0), x)
+  );
+  entity.getTransform().localRotation = Quaternion.multiply(rest, offset);
+}
+
+/**
+ * Rotates a bone in world space so its local axis points at a world position.
+ * This avoids relying on model-specific local Euler axes for the aiming arm.
+ */
+function aimBoneAt(
+  entity: ISceneGraphEntity | undefined,
+  localAxis: Vector3,
+  target: Vector3
+) {
+  if (!entity) return;
+  const sceneGraph = entity.getSceneGraph();
+  const rotation = Quaternion.fromCopyQuaternion(sceneGraph.rotation);
+  const position = copyWorldPosition(entity);
+  const currentDirection = rotation.transformVector3(localAxis);
+  const desiredDirection = directionBetween(position, target);
+  const delta = Quaternion.fromToRotation(currentDirection, desiredDirection);
+  sceneGraph.rotation = Quaternion.multiply(delta, rotation);
+}
+
 /**
  * A VRM 1.0 character aims its right arm at a floating PBR target. Rhodonite
  * renders the avatar, stage, target, IBL, shadows and an additive beam core;
@@ -82,10 +131,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       fovy: 36,
       zNear: 0.1,
       zFar: 100,
-      rotX: 18,
-      rotY: 10,
+      rotX: -28,
+      rotY: 8,
       dolly: 0.8,
-      autoRotateDegPerSec: 1.2,
+      autoRotateDegPerSec: 0.6,
     });
 
     const vrmExpression = await GltfImporter.importFromUrl(engine, VRM_URL, {
@@ -103,17 +152,38 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     if (!rootEntity) throw new Error('VRM root entity not found');
 
     rootEntity.getTransform().localPosition = Vector3.fromCopy3(0, PEDESTAL_TOP, 0);
-    rootEntity.getTransform().localEulerAngles = Vector3.fromCopy3(0, 0, 0);
+    rootEntity.getTransform().localEulerAngles = Vector3.fromCopy3(0, TARGET_YAW, 0);
 
-    // The ema_ko rest pose has the right arm extended horizontally along -X.
-    // Keep that arm as the aiming arm, and lower the left arm so the camera
-    // AABB is not dominated by a full T-pose.
+    // Place the target along the direction the character faces, then build a
+    // combat stance: a forward lean, a staggered lunge, a guarded left arm and
+    // a bent right arm whose forearm points at the target.
+    const targetBase = Vector3.fromCopy3(
+      Math.sin(TARGET_YAW) * TARGET_DISTANCE,
+      TARGET_HEIGHT,
+      Math.cos(TARGET_YAW) * TARGET_DISTANCE
+    );
+
+    const spine = getHumanoidEntity(rootEntity, 'spine');
+    const chest = getHumanoidEntity(rootEntity, 'chest');
+    const head = getHumanoidEntity(rootEntity, 'head');
     const rightUpperArm = getHumanoidEntity(rootEntity, 'rightUpperArm');
+    const rightLowerArm = getHumanoidEntity(rootEntity, 'rightLowerArm');
     const rightHand = getHumanoidEntity(rootEntity, 'rightHand');
     const leftUpperArm = getHumanoidEntity(rootEntity, 'leftUpperArm');
-    if (leftUpperArm) {
-      leftUpperArm.getTransform().localEulerAngles = Vector3.fromCopy3(0, 0, -Math.PI / 3);
-    }
+    const leftLowerArm = getHumanoidEntity(rootEntity, 'leftLowerArm');
+    const rightUpperLeg = getHumanoidEntity(rootEntity, 'rightUpperLeg');
+    const rightLowerLeg = getHumanoidEntity(rootEntity, 'rightLowerLeg');
+    const leftUpperLeg = getHumanoidEntity(rootEntity, 'leftUpperLeg');
+    const leftLowerLeg = getHumanoidEntity(rootEntity, 'leftLowerLeg');
+
+    applyLocalOffset(spine, 0.18, -0.12, 0);
+    applyLocalOffset(chest, 0.16, -0.22, 0);
+    applyLocalOffset(leftUpperArm, 0.1, -0.4, -1.15);
+    applyLocalOffset(leftLowerArm, 0, -1.3, 0);
+    applyLocalOffset(rightUpperLeg, -0.4, 0.05, 0);
+    applyLocalOffset(rightLowerLeg, 0.55, 0, 0);
+    applyLocalOffset(leftUpperLeg, 0.28, -0.05, 0);
+    applyLocalOffset(leftLowerLeg, 0.3, 0, 0);
 
     const entities: ISceneGraphEntity[] = [];
 
@@ -177,27 +247,42 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
     AnimationComponent.setIsAnimating(engine, true);
     AnimationComponent.setGlobalTime(engine, 0);
-    // Evaluate one frame so the right-hand world matrix is valid before the
-    // target and beam are positioned.
+    // Evaluate the stance, then aim the head and right arm in world space. A
+    // process between each step refreshes the bone world matrices.
     engine.process([vrmExpression]);
 
-    const fallbackHand = Vector3.fromCopy3(0, 1.4, 0);
-    // SceneGraphComponent.worldPosition returns a shared temporary vector;
-    // copy each value before requesting the next one.
-    const handWorld = rightHand?.getSceneGraph().worldPosition;
-    const handPosition = handWorld
-      ? Vector3.fromCopy3(handWorld.x, handWorld.y, handWorld.z)
-      : fallbackHand;
-    const shoulderWorld = rightUpperArm?.getSceneGraph().worldPosition;
-    const shoulderPosition = shoulderWorld
-      ? Vector3.fromCopy3(shoulderWorld.x, shoulderWorld.y, shoulderWorld.z)
-      : handPosition;
-    const armDirection = directionBetween(shoulderPosition, handPosition);
-    const targetBase = Vector3.fromCopy3(
-      handPosition.x + armDirection.x * TARGET_DISTANCE,
-      handPosition.y + armDirection.y * TARGET_DISTANCE + 0.1,
-      handPosition.z + armDirection.z * TARGET_DISTANCE
-    );
+    aimBoneAt(head, Vector3.fromCopy3(0, 0, 1), targetBase);
+
+    if (rightUpperArm != null) {
+      const forward = Vector3.fromCopy3(Math.sin(TARGET_YAW), 0, Math.cos(TARGET_YAW));
+      const characterRight = Vector3.fromCopy3(-Math.cos(TARGET_YAW), 0, Math.sin(TARGET_YAW));
+      const elbowDirection = directionBetween(
+        Vector3.fromCopy3(0, 0, 0),
+        Vector3.fromCopy3(
+          forward.x * 0.45 + characterRight.x * 0.45,
+          0.2,
+          forward.z * 0.45 + characterRight.z * 0.45
+        )
+      );
+      const shoulder = copyWorldPosition(rightUpperArm);
+      aimBoneAt(
+        rightUpperArm,
+        Vector3.fromCopy3(-1, 0, 0),
+        Vector3.fromCopy3(
+          shoulder.x + elbowDirection.x,
+          shoulder.y + elbowDirection.y,
+          shoulder.z + elbowDirection.z
+        )
+      );
+      engine.process([vrmExpression]);
+    }
+
+    aimBoneAt(rightLowerArm, Vector3.fromCopy3(-1, 0, 0), targetBase);
+    engine.process([vrmExpression]);
+
+    const handPosition = rightHand
+      ? copyWorldPosition(rightHand)
+      : Vector3.fromCopy3(0, 1.4, 0);
 
     const targetMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
     targetMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.48, 0.62, 0.76, 1));
@@ -236,11 +321,26 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     beam.getSceneGraph().isVisible = false;
     mainPass.addEntities([beam]);
 
+    // A small additive sphere at the palm makes the firing point legible even
+    // when the Effekseer particles are small.
+    const palmMaterial = createFlatMaterial(engine);
+    palmMaterial.alphaMode = AlphaMode.Blend;
+    palmMaterial.setBlendFuncFactor(Blend.One, Blend.One);
+    palmMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.65, 0.95, 1.0, 0));
+    const palmGlow = createSphere(engine, {
+      radius: 0.075,
+      widthSegments: 16,
+      heightSegments: 8,
+      material: palmMaterial,
+    });
+    palmGlow.getSceneGraph().isVisible = false;
+    mainPass.addEntities([palmGlow]);
+
     const fxEntity = effekseerModule.createEffekseerEntity(engine);
     fx = fxEntity.getEffekseer();
     fx.uri = LASER_URL;
     fx.type = 'efk';
-    fx.playJustAfterLoaded = !reducedMotion;
+    fx.playJustAfterLoaded = false;
     fx.isLoop = false;
     fx.isSoundEnabled = false;
     fx.randomSeed = 1;
@@ -271,14 +371,6 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       const dt = lastTime === 0 ? 1 / 60 : Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
       clock += dt;
-
-      if (!currentReducedMotion) {
-        rootEntity.getTransform().localEulerAngles = Vector3.fromCopy3(
-          0,
-          Math.sin(clock * 0.45) * 0.04,
-          0
-        );
-      }
 
       const targetY = targetBase.y + (currentReducedMotion ? 0 : Math.sin(clock * 1.3) * 0.08);
       target.getTransform().localPosition = Vector3.fromCopy3(targetBase.x, targetY, targetBase.z);
@@ -340,6 +432,19 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       muzzleLightComponent.intensity = firePulse * 3.2;
       impactLight.getTransform().localPosition = targetPosition;
       impactLightComponent.intensity = firePulse * 4.0;
+
+      const palmScale = 1 + firePulse * 0.5;
+      palmGlow.getTransform().localPosition = Vector3.fromCopy3(
+        hand.x + direction.x * 0.07,
+        hand.y + direction.y * 0.07,
+        hand.z + direction.z * 0.07
+      );
+      palmGlow.getTransform().localScale = Vector3.fromCopy3(palmScale, palmScale, palmScale);
+      palmGlow.getSceneGraph().isVisible = firePulse > 0.001;
+      palmMaterial.setParameter(
+        'diffuseColorFactor',
+        Vector4.fromCopy4(0.65, 0.95, 1.0, firePulse * 0.9)
+      );
 
       fxEntity.getTransform().localPosition = Vector3.fromCopy3(
         hand.x + direction.x * 0.1,
