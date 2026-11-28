@@ -7,6 +7,7 @@ export type DemoId =
   | 'physics'
   | 'raymarching'
   | 'node-graph'
+  | 'vrm-effekseer-laser'
   | 'sponza-tour';
 
 export type NodeGraphParameter = 'metallic' | 'roughness' | 'bandFrequency' | 'hue';
@@ -40,6 +41,8 @@ export interface DemoMessages {
   nodeRoughness: string;
   nodeBands: string;
   nodeHue: string;
+  fire: string;
+  autoFire: string;
 }
 
 export interface DemoSceneHandle {
@@ -61,6 +64,10 @@ export interface DemoSceneHandle {
   setWind?(strength: number): void;
   /** Updates a live shader-graph uniform. */
   setNodeParameter?(name: NodeGraphParameter, value: number): void;
+  /** Fires the VRM hand laser once. */
+  fire?(): void;
+  /** Enables or disables the auto-fire loop. */
+  setAutoFire?(enabled: boolean): void;
 }
 
 export interface CreateDemoSceneOptions {

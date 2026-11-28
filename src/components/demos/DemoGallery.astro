@@ -37,6 +37,8 @@ const messages: DemoMessages = {
   nodeRoughness: t('demos.nodeGraph.roughness'),
   nodeBands: t('demos.nodeGraph.bands'),
   nodeHue: t('demos.nodeGraph.hue'),
+  fire: t('demos.vrmLaser.fire'),
+  autoFire: t('demos.vrmLaser.autoFire'),
 };
 
 const demos: {
@@ -148,6 +150,20 @@ const demos: {
     aspect: 'portrait',
     editorNote: t('demos.nodeGraph.editorNote'),
   },
+  {
+    id: 'vrm-effekseer-laser',
+    title: t('demos.vrmLaser.title'),
+    description: t('demos.vrmLaser.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.vrm'),
+      t('demos.tech.effekseer'),
+      t('demos.tech.pbr'),
+      t('demos.tech.ibl'),
+      t('demos.tech.shadows'),
+    ],
+    aspect: 'standard',
+  },
 ];
 
 const credits = [
@@ -178,6 +194,14 @@ const credits = [
   {
     label: t('demos.credits.ibl'),
     href: 'https://polyhaven.com/a/wooden_lounge',
+  },
+  {
+    label: t('demos.credits.effekseer'),
+    href: 'https://github.com/effekseer/Effekseer',
+  },
+  {
+    label: t('demos.credits.effekseerLaser'),
+    href: 'https://github.com/effekseer/EffekseerForWeb',
   },
   {
     label: t('demos.credits.engine'),
@@ -286,6 +310,16 @@ const credits = [
         messages={messages}
         aspect={demos[8].aspect}
         editorNote={demos[8].editorNote}
+      />
+
+      <DemoCard
+        sceneId={demos[9].id}
+        index={10}
+        title={demos[9].title}
+        description={demos[9].description}
+        tags={demos[9].tags}
+        messages={messages}
+        aspect={demos[9].aspect}
       />
     </div>
 

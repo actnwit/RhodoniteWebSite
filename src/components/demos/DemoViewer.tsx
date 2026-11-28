@@ -33,6 +33,7 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   physics: () => import('./scenes/physics'),
   raymarching: () => import('./scenes/raymarching'),
   'node-graph': () => import('./scenes/nodeGraph'),
+  'vrm-effekseer-laser': () => import('./scenes/vrmEffekseerLaser'),
   'sponza-tour': () => import('./scenes/sponzaTour'),
 };
 
@@ -104,6 +105,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const [expression, setExpression] = useState('neutral');
   const [wind, setWind] = useState(0);
   const [nodeParams, setNodeParams] = useState<NodeParams>(DEFAULT_NODE_PARAMS);
+  const [autoFire, setAutoFire] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -118,6 +120,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const expressionRef = useRef('neutral');
   const windRef = useRef(0);
   const nodeParamsRef = useRef<NodeParams>(DEFAULT_NODE_PARAMS);
+  const autoFireRef = useRef(false);
 
   const updateStatus = useCallback((next: Status) => {
     statusRef.current = next;
@@ -175,6 +178,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
       for (const control of NODE_CONTROLS) {
         handle.setNodeParameter?.(control.name, nodeParamsRef.current[control.name]);
       }
+      handle.setAutoFire?.(autoFireRef.current);
       if (visibleRef.current && pageVisibleRef.current) handle.start();
     } catch (error) {
       console.error('[Rhodonite demo] failed to initialize', error);
@@ -362,11 +366,23 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     handleRef.current?.setNodeParameter?.(name, value);
   }, []);
 
+  const handleFire = useCallback(() => {
+    handleRef.current?.fire?.();
+  }, []);
+
+  const handleAutoFireToggle = useCallback(() => {
+    const next = !autoFireRef.current;
+    autoFireRef.current = next;
+    setAutoFire(next);
+    handleRef.current?.setAutoFire?.(next);
+  }, []);
+
   const hasBlend = sceneId === 'animated-fox';
   const hasReset = sceneId === 'physics';
   const hasTour = sceneId === 'sponza-tour';
   const hasExpression = sceneId === 'vrm-expression';
   const hasNodeGraph = sceneId === 'node-graph';
+  const hasFire = sceneId === 'vrm-effekseer-laser';
 
   return (
     <div
@@ -423,6 +439,30 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         >
           {messages.reset}
         </button>
+      )}
+
+      {status === 'ready' && hasFire && (
+        <div className="absolute bottom-3 right-3 flex gap-2" role="group" aria-label={messages.fire}>
+          <button
+            type="button"
+            onClick={handleFire}
+            className="min-h-10 rounded-lg border border-line bg-ink-900/80 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur transition-colors hover:border-line-strong hover:text-fg"
+          >
+            {messages.fire}
+          </button>
+          <button
+            type="button"
+            onClick={handleAutoFireToggle}
+            aria-pressed={autoFire}
+            className={`min-h-10 rounded-lg border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] backdrop-blur transition-colors ${
+              autoFire
+                ? 'border-rhodo-400/60 bg-rhodo-500/20 text-rhodo-100'
+                : 'border-line bg-ink-900/80 text-muted hover:border-line-strong hover:text-fg'
+            }`}
+          >
+            {messages.autoFire}
+          </button>
+        </div>
       )}
 
       {status === 'ready' && hasExpression && (
