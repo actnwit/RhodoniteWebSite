@@ -1,0 +1,72 @@
+---
+import { DemoViewer } from './DemoViewer';
+import { WindowDots } from '../home/SectionHeading';
+import type { DemoId, DemoMessages } from './types';
+
+interface Props {
+  sceneId: DemoId;
+  index: number;
+  title: string;
+  description: string;
+  tags: string[];
+  messages: DemoMessages;
+  aspect?: 'wide' | 'standard';
+  className?: string;
+}
+
+const {
+  sceneId,
+  index,
+  title,
+  description,
+  tags,
+  messages,
+  aspect = 'standard',
+  className,
+} = Astro.props;
+
+const aspectClass = aspect === 'wide' ? 'aspect-video' : 'aspect-[4/3]';
+---
+
+<section
+  class:list={[
+    'group overflow-hidden rounded-2xl border border-line-strong bg-ink-800/60 shadow-2xl shadow-black/40',
+    className,
+  ]}
+>
+  <div class="flex items-center gap-3 border-b border-line-strong/60 bg-ink-900/40 px-4 py-3">
+    <WindowDots />
+    <span class="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.16em] text-subtle">
+      {String(index).padStart(2, '0')} · {title}
+    </span>
+    <span class="ml-auto shrink-0 rounded-md border border-line px-1.5 py-px font-mono text-[10px] text-muted">
+      RhodoniteTS
+    </span>
+  </div>
+
+  <div class:list={['relative w-full bg-ink-950', aspectClass]}>
+    <DemoViewer
+      client:visible={{ rootMargin: '200px' }}
+      sceneId={sceneId}
+      messages={messages}
+      ariaLabel={`${title}. ${messages.hintOrbit}`}
+    />
+    <noscript>
+      <p class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted">
+        {messages.unsupported}
+      </p>
+    </noscript>
+  </div>
+
+  <div class="p-5">
+    <h2 class="font-display text-lg font-semibold tracking-tight text-fg">{title}</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">{description}</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {tags.map((tag) => (
+        <span class="rounded-full border border-line bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide text-muted">
+          {tag}
+        </span>
+      ))}
+    </div>
+  </div>
+</section>

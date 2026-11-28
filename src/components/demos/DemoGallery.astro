@@ -1,0 +1,141 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { DemosIntro } from './DemosIntro';
+import DemoCard from './DemoCard.astro';
+import { getLangFromUrl, useTranslations } from '../../i18n/utils';
+import type { DemoId, DemoMessages } from './types';
+
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+
+const messages: DemoMessages = {
+  loading: t('demos.status.loading'),
+  error: t('demos.status.error'),
+  retry: t('demos.status.retry'),
+  reload: t('demos.status.reload'),
+  unsupported: t('demos.status.unsupported'),
+  contextLost: t('demos.status.contextLost'),
+  load: t('demos.status.load'),
+  dataSaver: t('demos.status.dataSaver'),
+  hintOrbit: t('demos.hint.orbit'),
+  hintKeyboard: t('demos.hint.keyboard'),
+  blendFrom: t('demos.fox.blend.from'),
+  blendTo: t('demos.fox.blend.to'),
+  blendLabel: t('demos.fox.blend.label'),
+};
+
+const demos: {
+  id: DemoId;
+  title: string;
+  description: string;
+  tags: string[];
+  aspect: 'wide' | 'standard';
+}[] = [
+  {
+    id: 'pbr-orbs',
+    title: t('demos.pbr.title'),
+    description: t('demos.pbr.description'),
+    tags: [t('demos.tech.webgl2'), t('demos.tech.ibl'), t('demos.tech.shadows')],
+    aspect: 'wide',
+  },
+  {
+    id: 'animated-fox',
+    title: t('demos.fox.title'),
+    description: t('demos.fox.description'),
+    tags: [t('demos.tech.webgl2'), t('demos.tech.ibl'), t('demos.tech.skeletal'), t('demos.tech.blending')],
+    aspect: 'standard',
+  },
+  {
+    id: 'iridescent-dish',
+    title: t('demos.dish.title'),
+    description: t('demos.dish.description'),
+    tags: [t('demos.tech.webgl2'), t('demos.tech.ibl'), t('demos.tech.transmission')],
+    aspect: 'standard',
+  },
+];
+
+const credits = [
+  {
+    label: t('demos.credits.fox'),
+    href: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox',
+  },
+  {
+    label: t('demos.credits.dish'),
+    href: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/IridescentDishWithOlives',
+  },
+  {
+    label: t('demos.credits.ibl'),
+    href: 'https://polyhaven.com/a/shanghai_bund',
+  },
+  {
+    label: t('demos.credits.engine'),
+    href: 'https://github.com/actnwit/RhodoniteTS',
+  },
+];
+---
+
+<Layout title={t('demos.meta.title')} description={t('demos.meta.description')}>
+  <DemosIntro
+    eyebrow={t('demos.eyebrow')}
+    title={t('demos.title')}
+    description={t('demos.description')}
+    note={t('demos.intro.note')}
+  />
+
+  <div class="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
+    <div class="space-y-6">
+      <DemoCard
+        sceneId={demos[0].id}
+        index={1}
+        title={demos[0].title}
+        description={demos[0].description}
+        tags={demos[0].tags}
+        messages={messages}
+        aspect={demos[0].aspect}
+      />
+
+      <div class="grid gap-6 lg:grid-cols-2">
+        <DemoCard
+          sceneId={demos[1].id}
+          index={2}
+          title={demos[1].title}
+          description={demos[1].description}
+          tags={demos[1].tags}
+          messages={messages}
+          aspect={demos[1].aspect}
+        />
+        <DemoCard
+          sceneId={demos[2].id}
+          index={3}
+          title={demos[2].title}
+          description={demos[2].description}
+          tags={demos[2].tags}
+          messages={messages}
+          aspect={demos[2].aspect}
+        />
+      </div>
+    </div>
+
+    <section class="mt-16 border-t border-line pt-8">
+      <h2 class="font-mono text-xs font-medium uppercase tracking-[0.14em] text-subtle">
+        {t('demos.credits.title')}
+      </h2>
+      <p class="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{t('demos.credits.body')}</p>
+      <ul class="mt-4 space-y-2 text-sm leading-relaxed text-muted">
+        {credits.map((credit) => (
+          <li>
+            <span>{credit.label}</span>{' '}
+            <a
+              href={credit.href}
+              target="_blank"
+              rel="noopener"
+              class="text-rhodo-300 underline-offset-4 transition-colors hover:text-rhodo-200 hover:underline"
+            >
+              {t('demos.credits.source')}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</Layout>

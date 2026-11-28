@@ -10,13 +10,14 @@ interface NavigationProps {
   pathname: string;
 }
 
-type NavSection = 'home' | 'docs' | 'tutorials' | 'api';
+type NavSection = 'home' | 'docs' | 'tutorials' | 'demos' | 'api';
 
 function getActiveSection(pathname: string): NavSection | null {
   const rest = '/' + pathname.split('/').slice(2).join('/');
   if (rest === '/' || rest === '') return 'home';
   if (rest.startsWith('/docs')) return 'docs';
   if (rest.startsWith('/tutorials')) return 'tutorials';
+  if (rest.startsWith('/demos')) return 'demos';
   if (rest.startsWith('/api')) return 'api';
   return null;
 }
@@ -36,6 +37,7 @@ export const Navigation: React.FC<NavigationProps> = ({ lang, pathname }) => {
     { id: 'home', href: `/${lang}/`, label: t('nav.home') },
     { id: 'docs', href: `/${docsLang}/docs/`, label: t('nav.docs') },
     { id: 'tutorials', href: `/${docsLang}/tutorials/`, label: t('nav.tutorials') },
+    { id: 'demos', href: `/${lang}/demos/`, label: t('nav.demo') },
     { id: 'api', href: `/${lang}/api`, label: t('nav.api') },
   ];
 

@@ -17,6 +17,7 @@ export const Footer: React.FC<FooterProps> = ({ lang }) => {
       links: [
         { href: `/${docsLang}/docs/`, label: t('nav.docs') },
         { href: `/${docsLang}/tutorials/`, label: t('nav.tutorials') },
+        { href: `/${lang}/demos/`, label: t('nav.demo') },
         { href: `/${lang}/api`, label: t('nav.api') },
       ],
     },
