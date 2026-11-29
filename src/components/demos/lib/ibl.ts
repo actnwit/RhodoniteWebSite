@@ -6,9 +6,11 @@ import { CubeTexture, HdriFormat, type Engine } from 'rhodonite';
  * The prefiltered diffuse/specular/environment cubemaps are stored as RGBE
  * PNGs and served from the site's own `public/` directory. RGBE PNGs are plain
  * RGBA8 textures, so they work on iOS WebGL where HDR/half-float cubemaps are
- * not usable as IBL sources. The RGBE source data was converted from the
- * project's HDR cubemaps and verified byte-for-byte against the existing
- * Shanghai Bund RGBE PNG conversion.
+ * not usable as IBL sources. The diffuse/environment data was converted from
+ * the project's HDR cubemaps and verified byte-for-byte against the existing
+ * Shanghai Bund RGBE PNG conversion. The specular cubemaps are prefiltered
+ * with roughness mapped to the top six of the ten mip levels (the lowest four
+ * are not sampled; see RhodoniteTS docs/design-notes/specular-ibl-mip-skip.md).
  */
 const IBL_BASE = `${import.meta.env.BASE_URL}demos/assets/ibl/wooden_lounge`;
 
