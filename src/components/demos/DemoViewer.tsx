@@ -109,6 +109,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const [autoFire, setAutoFire] = useState(false);
   const [orbsCollected, setOrbsCollected] = useState(0);
   const [orbTotal, setOrbTotal] = useState(0);
+  const [goalReached, setGoalReached] = useState(false);
   const [joystick, setJoystick] = useState({ x: 0, y: 0 });
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -127,6 +128,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const autoFireRef = useRef(false);
   const joystickPadRef = useRef<HTMLDivElement | null>(null);
   const joystickPointerRef = useRef<number | null>(null);
+  const goalTimerRef = useRef<number | null>(null);
 
   const updateStatus = useCallback((next: Status) => {
     statusRef.current = next;
@@ -138,6 +140,23 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     setOrbTotal(total);
   }, []);
 
+  const clearGoalTimer = useCallback(() => {
+    if (goalTimerRef.current != null) {
+      window.clearTimeout(goalTimerRef.current);
+      goalTimerRef.current = null;
+    }
+  }, []);
+
+  const handleGoal = useCallback(() => {
+    setGoalReached(true);
+    clearGoalTimer();
+    // The 3D gate keeps glowing after the banner disappears.
+    goalTimerRef.current = window.setTimeout(() => {
+      goalTimerRef.current = null;
+      setGoalReached(false);
+    }, 4500);
+  }, [clearGoalTimer]);
+
   const initScene = useCallback(async () => {
     if (initializedRef.current || statusRef.current === 'unsupported') return;
 
@@ -145,6 +164,8 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
+    clearGoalTimer();
+    setGoalReached(false);
     initializedRef.current = true;
     updateStatus('loading');
 
@@ -174,6 +195,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
           }
         },
         onCollect: handleCollect,
+        onGoal: handleGoal,
       });
 
       if (disposedRef.current || !visibleRef.current || !pageVisibleRef.current) {
@@ -199,7 +221,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         updateStatus(visibleRef.current && pageVisibleRef.current ? 'error' : 'idle');
       }
     }
-  }, [handleCollect, sceneId, updateStatus]);
+  }, [clearGoalTimer, handleCollect, handleGoal, sceneId, updateStatus]);
 
   const destroyScene = useCallback(() => {
     handleRef.current?.destroy();
@@ -215,6 +237,10 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     disposedRef.current = false;
     return () => {
       disposedRef.current = true;
+      if (goalTimerRef.current != null) {
+        window.clearTimeout(goalTimerRef.current);
+        goalTimerRef.current = null;
+      }
       handleRef.current?.destroy();
       handleRef.current = null;
       initializedRef.current = false;
@@ -494,6 +520,26 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
               {messages.allOrbs}
             </span>
           )}
+        </div>
+      )}
+
+      {status === 'ready' && hasFox && goalReached && (
+        <div
+          className="pointer-events-none absolute inset-0 z-10 grid place-items-center px-4"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="animate-rise rounded-full border border-emerald-300/60 bg-emerald-400/15 px-6 py-3 text-center shadow-[0_0_45px_rgba(52,211,153,0.4)] backdrop-blur">
+            <p className="font-display text-xl font-semibold tracking-tight text-emerald-50 sm:text-2xl">
+              <span aria-hidden="true" className="mr-2 text-emerald-200">
+                ✦
+              </span>
+              {messages.goal}
+              <span aria-hidden="true" className="ml-2 text-emerald-200">
+                ✦
+              </span>
+            </p>
+          </div>
         </div>
       )}
 

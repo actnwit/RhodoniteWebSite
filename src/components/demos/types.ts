@@ -30,6 +30,7 @@ export interface DemoMessages {
   move: string;
   orbs: string;
   allOrbs: string;
+  goal: string;
   blendFrom: string;
   blendTo: string;
   blendLabel: string;
@@ -86,4 +87,6 @@ export interface CreateDemoSceneOptions {
   onFirstFrame: () => void;
   /** Progress callback for demos with collectibles. */
   onCollect?: (collected: number, total: number) => void;
+  /** Called once when the player reaches the demo's goal. */
+  onGoal?: () => void;
 }

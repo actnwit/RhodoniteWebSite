@@ -19,6 +19,7 @@ import {
   createLightWithCameraEntity,
   createPlane,
   createPbrUberMaterial,
+  createRing,
   createSphere,
   type Frame,
   type ISceneGraphEntity,
@@ -35,6 +36,8 @@ const WALK_SPEED = 1.4;
 const RUN_SPEED = 3.6;
 const COLLECT_DISTANCE = 0.95;
 const GATE_Z = -6.5;
+const GOAL_CROSS_HALF_WIDTH = 1.05;
+const SPARK_COUNT = 28;
 const FOX_SPAWN = Vector3.fromCopy3(0, 0.2, 4.5);
 
 const ORB_POSITIONS = [
@@ -53,6 +56,13 @@ const ORB_COLORS = [
   [3.2, 0.35, 2.4, 1],
   [3.4, 2.2, 0.2, 1],
   [0.4, 2.8, 1.2, 1],
+] as const;
+
+const SPARK_COLORS = [
+  [3.2, 3.0, 0.7],
+  [0.5, 3.4, 1.2],
+  [0.4, 1.6, 3.4],
+  [3.2, 0.6, 2.8],
 ] as const;
 
 function copyPosition(entity: ISceneGraphEntity): Vector3 {
@@ -83,7 +93,7 @@ function makePbrMaterial(
  * through Rhodonite's ForwardRenderPipeline with bloom and shadows.
  */
 export async function createScene(options: CreateDemoSceneOptions): Promise<DemoSceneHandle> {
-  const { canvas, width, height, dpr, reducedMotion, onFirstFrame, onCollect } = options;
+  const { canvas, width, height, dpr, reducedMotion, onFirstFrame, onCollect, onGoal } = options;
   const initialSize = sizeCanvas(canvas, width, height, dpr);
 
   await ensureRapier();
@@ -222,6 +232,45 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       entities.push(gatePart);
     }
 
+    // Goal celebration: an expanding ground ring plus a burst of glowing
+    // sparks. Both are flat emissive materials so the pipeline's bloom picks
+    // them up. They stay invisible until the Fox passes through the gate.
+    const shockwaveMaterial = createFlatMaterial(engine);
+    shockwaveMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.4, 3.2, 1.1, 1));
+    const shockwave = createRing(engine, {
+      radius: 0.8,
+      thickness: 0.08,
+      segments: 48,
+      axis: 'y',
+      material: shockwaveMaterial,
+    });
+    shockwave.getSceneGraph().isVisible = false;
+    shockwave.getTransform().localPosition = Vector3.fromCopy3(0, 0.06, GATE_Z);
+    shockwave.getTransform().localScale = Vector3.fromCopy3(0.3, 1, 0.3);
+
+    const sparkMaterials = SPARK_COLORS.map(([r, g, b]) => {
+      const material = createFlatMaterial(engine);
+      material.setParameter('diffuseColorFactor', Vector4.fromCopy4(r, g, b, 1));
+      return material;
+    });
+    const sparks = Array.from({ length: SPARK_COUNT }, (_, index) => {
+      const entity = createSphere(engine, {
+        radius: 0.055,
+        widthSegments: 8,
+        heightSegments: 6,
+        material: sparkMaterials[index % sparkMaterials.length],
+      });
+      entity.getSceneGraph().isVisible = false;
+      entity.getTransform().localPosition = Vector3.fromCopy3(0, 2.6, GATE_Z);
+      return {
+        entity,
+        velocityX: 0,
+        velocityY: 0,
+        velocityZ: 0,
+        life: 0,
+      };
+    });
+
     const keyLight = createLightWithCameraEntity(engine);
     const keyLightComponent = keyLight.getLight();
     keyLightComponent.type = LightType.Directional;
@@ -279,7 +328,13 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     focus.getTransform().localPosition = Vector3.fromCopy3(0, 0.9, 0);
     characterEntity.addChild(focus.getSceneGraph());
 
-    mainPass.addEntities([...entities, ...orbs.map(orb => orb.entity), focus]);
+    mainPass.addEntities([
+      ...entities,
+      ...orbs.map(orb => orb.entity),
+      focus,
+      shockwave,
+      ...sparks.map(spark => spark.entity),
+    ]);
     orbit.setTargets([focus]);
 
     pipeline = new ForwardRenderPipeline(engine);
@@ -357,6 +412,11 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     let facingYaw = Math.PI;
     let collected = 0;
     let gateOpened = false;
+    let goalReached = false;
+    let goalTime = 0;
+    let shockwaveLife = 0;
+    let gateFlashSettled = false;
+    let prevFoxZ = FOX_SPAWN.z;
     let clock = 0;
     let lastTime = 0;
     let started = false;
@@ -371,6 +431,35 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.35, 3.4, 1.0, 1));
       gateLightComponent.color = Vector3.fromCopy3(0.25, 1.0, 0.45);
       gateLightComponent.intensity = 7;
+    };
+
+    const launchGoalEffect = () => {
+      if (goalReached) return;
+      goalReached = true;
+      goalTime = 0;
+      gateFlashSettled = false;
+      onGoal?.();
+      if (currentReducedMotion) return;
+
+      shockwaveLife = 0.9;
+      shockwave.getSceneGraph().isVisible = true;
+      shockwave.getTransform().localScale = Vector3.fromCopy3(0.3, 1, 0.3);
+      for (let index = 0; index < sparks.length; index++) {
+        const spark = sparks[index];
+        const angle = (index / sparks.length) * Math.PI * 2;
+        const spread = 1.4 + (index % 5) * 0.45;
+        spark.entity.getTransform().localPosition = Vector3.fromCopy3(
+          Math.cos(angle) * 0.35,
+          1.8,
+          GATE_Z + Math.sin(angle) * 0.35
+        );
+        spark.entity.getTransform().localScale = Vector3.fromCopy3(1, 1, 1);
+        spark.velocityX = Math.cos(angle) * spread;
+        spark.velocityY = 2.6 + (index % 4) * 0.5;
+        spark.velocityZ = Math.sin(angle) * spread;
+        spark.life = 1.1 + (index % 4) * 0.15;
+        spark.entity.getSceneGraph().isVisible = true;
+      }
     };
 
     const collectOrbs = () => {
@@ -478,6 +567,68 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         }
       }
       collectOrbs();
+
+      const foxPosition = copyPosition(characterEntity);
+      if (
+        !goalReached &&
+        gateOpened &&
+        Math.abs(foxPosition.x) < GOAL_CROSS_HALF_WIDTH &&
+        (prevFoxZ - GATE_Z) * (foxPosition.z - GATE_Z) <= 0 &&
+        Math.abs(foxPosition.z - GATE_Z) < 1.5
+      ) {
+        launchGoalEffect();
+      }
+      prevFoxZ = foxPosition.z;
+
+      if (goalReached) {
+        goalTime += dt;
+        if (goalTime < 1) {
+          const flash = 1 - goalTime;
+          gateMaterial.setParameter(
+            'diffuseColorFactor',
+            Vector4.fromCopy4(0.35 + 0.6 * flash, 3.4 + 0.3 * flash, 0.9 + 0.15 * flash, 1)
+          );
+          gateLightComponent.intensity = 8 + 5 * flash;
+        } else if (!gateFlashSettled) {
+          gateFlashSettled = true;
+          gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.35, 3.4, 1.0, 1));
+          gateLightComponent.intensity = 8;
+        }
+
+        if (!currentReducedMotion) {
+          if (shockwaveLife > 0) {
+            shockwaveLife -= dt;
+            if (shockwaveLife <= 0) {
+              shockwave.getSceneGraph().isVisible = false;
+            } else {
+              const progress = 1 - shockwaveLife / 0.9;
+              const scale = 0.3 + progress * 4.5;
+              shockwave.getTransform().localScale = Vector3.fromCopy3(scale, 1, scale);
+            }
+          }
+          for (const spark of sparks) {
+            if (spark.life <= 0) continue;
+            spark.life -= dt;
+            if (spark.life <= 0) {
+              spark.entity.getSceneGraph().isVisible = false;
+              continue;
+            }
+            const position = spark.entity.getTransform().localPosition;
+            const nextX = position.x + spark.velocityX * dt;
+            const nextY = position.y + spark.velocityY * dt;
+            const nextZ = position.z + spark.velocityZ * dt;
+            spark.velocityY -= 6 * dt;
+            spark.entity.getTransform().localPosition = Vector3.fromCopy3(nextX, nextY, nextZ);
+            const sparkScale = Math.min(1, spark.life / 0.45);
+            spark.entity.getTransform().localScale = Vector3.fromCopy3(
+              sparkScale,
+              sparkScale,
+              sparkScale
+            );
+          }
+        }
+      }
+
       // Falling off the garden edge should reset the run instead of dropping
       // the character (and the camera) into the void.
       if (characterEntity.position.y < -4) {
