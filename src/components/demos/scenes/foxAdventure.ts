@@ -320,6 +320,14 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     }
     characterAnimation.initialize('idle');
 
+    // Rhodonite keeps the outgoing clip as the second active sampler after a
+    // crossfade. Animated values wrap at min(firstDuration, secondDuration),
+    // so the new clip would loop at the outgoing clip's end time (for the Fox:
+    // Run is cut at Walk's 0.71 s, and Idle at Walk's end). Once the blend has
+    // finished, collapse both sampler slots onto the current track.
+    const animationState = foxRoot.tryToGetAnimationState();
+    let commitAnimTrack = false;
+
     const pressedKeys = new Set<string>();
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
@@ -457,6 +465,18 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       }
 
       characterAnimation?.update(dt);
+      if (animationState != null) {
+        if (animationState.isBlending) {
+          commitAnimTrack = true;
+        } else if (commitAnimTrack) {
+          commitAnimTrack = false;
+          const activeTrack = characterAnimation?.selection.activeTrack;
+          if (activeTrack != null) {
+            animationState.setFirstActiveAnimationTrack(activeTrack);
+            animationState.setSecondActiveAnimationTrack(activeTrack);
+          }
+        }
+      }
       collectOrbs();
       // Falling off the garden edge should reset the run instead of dropping
       // the character (and the camera) into the void.
