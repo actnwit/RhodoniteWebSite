@@ -35,6 +35,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const spheres: ISceneGraphEntity[] = [];
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
+    floorMaterial.addShaderDefine('RN_OUTPUT_DITHER');
     floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.24, 0.22, 0.28, 1));
     floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
     floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.6));
@@ -60,6 +61,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       for (let col = 0; col < roughnessValues.length; col++) {
         const color = colorPalette[row] ?? [0.9, 0.9, 0.9];
         const material = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
+        material.addShaderDefine('RN_OUTPUT_DITHER');
         material.setParameter('baseColorFactor', Vector4.fromCopy4(color[0], color[1], color[2], 1));
         material.setParameter(
           'metallicFactor',
