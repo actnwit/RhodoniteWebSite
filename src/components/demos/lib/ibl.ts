@@ -11,7 +11,10 @@ import { CubeTexture, HdriFormat, type Engine } from 'rhodonite';
  * panorama-to-cube, the diffuse map is a 1024px Lambertian irradiance map, and
  * the specular map maps roughness to the top six of the ten mip levels plus
  * one level beyond roughness 1.0 (the lowest four are not sampled; see
- * RhodoniteTS docs/design-notes/specular-ibl-mip-skip.md).
+ * RhodoniteTS docs/design-notes/specular-ibl-mip-skip.md). On WebGL2 with
+ * OES_texture_float_linear the specular map is decoded to a float cubemap at
+ * load time, which avoids RGBE filtering banding; the diffuse/environment
+ * maps stay RGBE to limit texture memory.
  */
 const IBL_BASE = `${import.meta.env.BASE_URL}demos/assets/ibl/wooden_lounge`;
 
@@ -42,6 +45,10 @@ export async function loadDemoIBL(
       mipmapLevelNumber: 10,
       isNamePosNeg: true,
       hdriFormat: HdriFormat.RGBE_PNG,
+      // Filtering the packed RGBE bytes (including the exponent) produces Mach bands on the
+      // smooth prefiltered reflections. Decode to float at load time when the platform allows
+      // linear float filtering, so the filtering happens in linear radiance.
+      decodeRgbeToFloat: true,
     }),
     withEnvironment
       ? CubeTexture.loadFromUrl(engine, {
