@@ -1,12 +1,10 @@
 import {
   Expression,
-  LightType,
   MeshRendererComponent,
   RenderPass,
   Scalar,
   Vector3,
   Vector4,
-  createLightWithCameraEntity,
   createPbrUberMaterial,
   createPlane,
   createSphere,
@@ -20,9 +18,8 @@ import { sizeCanvas } from '../lib/webgl';
 import type { CreateDemoSceneOptions, DemoSceneHandle } from '../types';
 
 /**
- * A metallic/roughness sweep of PBR spheres with IBL and a directional
- * light. VSM shadows are disabled in this scene. Based on Rhodonite's
- * ClusteredForward sample.
+ * A metallic/roughness sweep of PBR spheres lit by image-based lighting
+ * only. Based on Rhodonite's ClusteredForward sample.
  */
 export async function createScene(options: CreateDemoSceneOptions): Promise<DemoSceneHandle> {
   const { canvas, width, height, dpr, reducedMotion, onFirstFrame } = options;
@@ -81,16 +78,6 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         spheres.push(sphere);
       }
     }
-
-    const keyLight = createLightWithCameraEntity(engine);
-    const keyLightComponent = keyLight.getLight();
-    keyLightComponent.type = LightType.Directional;
-    keyLightComponent.intensity = 2.2;
-    keyLightComponent.color = Vector3.fromCopy3(1.0, 0.95, 0.9);
-    // VSM shadows are disabled in this demo (they caused visible self-shadow bands on the spheres).
-    keyLightComponent.castShadow = false;
-    keyLight.localEulerAngles = Vector3.fromCopy3(-0.78, -2.36, 0);
-    keyLight.localPosition = Vector3.fromCopy3(-4, 10, -6);
 
     orbit = createDemoOrbit({
       engine,
