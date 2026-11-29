@@ -44,7 +44,7 @@ const GATE_Z = -18;
 const GOAL_CROSS_HALF_WIDTH = 1.05;
 const SPARK_COUNT = 28;
 // The Fox capsule is shifted toward the nose to match the long quadruped.
-const FOX_CAPSULE_FORWARD = 1.0;
+const FOX_CAPSULE_FORWARD = 1.1;
 const FOX_SPAWN = Vector3.fromCopy3(0, 0.2, 14);
 
 const ORB_POSITIONS = [
