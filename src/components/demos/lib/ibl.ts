@@ -49,6 +49,8 @@ export async function loadDemoIBL(
       // smooth prefiltered reflections. Load the native RGB9_E5 variant instead: 4 bytes/texel,
       // filtered by the GPU in linear radiance.
       hdriFormat: HdriFormat.RGB9_E5_PNG,
+      // These assets were baked with the lowest 4 levels skipped; the engine default is 0.
+      iblMipLevelSkip: 4,
     }),
     withEnvironment
       ? CubeTexture.loadFromUrl(engine, {
