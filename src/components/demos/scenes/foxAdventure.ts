@@ -17,7 +17,6 @@ import {
   createGroupEntity,
   createLightEntity,
   createLightWithCameraEntity,
-  createPlane,
   createPbrUberMaterial,
   createRing,
   createSphere,
@@ -35,20 +34,20 @@ const FOX_URL = `${import.meta.env.BASE_URL}demos/assets/Fox.glb`;
 const WALK_SPEED = 1.4;
 const RUN_SPEED = 3.6;
 const COLLECT_DISTANCE = 0.95;
-const GATE_Z = -6.5;
+const GATE_Z = -18;
 const GOAL_CROSS_HALF_WIDTH = 1.05;
 const SPARK_COUNT = 28;
-const FOX_SPAWN = Vector3.fromCopy3(0, 0.2, 4.5);
+const FOX_SPAWN = Vector3.fromCopy3(0, 0.2, 14);
 
 const ORB_POSITIONS = [
-  [-2.5, 0.9, 2.4],
-  [2.5, 0.9, 1.8],
-  [-3.8, 0.9, -0.4],
-  [3.8, 0.9, -1.1],
-  [-2.4, 0.9, -3.0],
-  [2.4, 0.9, -3.6],
-  [0, 0.9, -1.4],
-  [0, 0.9, -5.0],
+  [1.5, 0.9, 10.5],
+  [-10.5, 0.9, 8],
+  [10.5, 0.9, 5],
+  [-14, 3.3, 0],
+  [14, 3.3, 0],
+  [0, 0.9, -3],
+  [-8, 0.9, -12],
+  [8, 0.9, -15],
 ] as const;
 
 const ORB_COLORS = [
@@ -183,36 +182,129 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       0.05,
       0.9
     );
-    const ground = createPlane(engine, {
-      width: 24,
-      height: 24,
-      uSpan: 1,
-      vSpan: 1,
+    // A slab instead of createPlane: the plane helper derives a thick physics
+    // box from its size, which left the Fox floating above the visual floor.
+    // With a cube the collider top and the drawn surface share y = 0.
+    const ground = createCube(engine, {
+      widthVector: Vector3.fromCopy3(56, 0.4, 56),
       material: groundMaterial,
       physics: { use: true, move: false, density: 1, friction: 0.9, restitution: 0 },
     });
+    ground.localPosition = Vector3.fromCopy3(0, -0.2, 0);
     entities.push(ground);
 
-    const rockMaterial = makePbrMaterial(engine, [0.085, 0.1, 0.125, 1], 0.15, 0.7);
-    const rockPositions: [number, number, number, number][] = [
-      [-3.2, 0.45, 4.4, 0.75],
-      [3.4, 0.55, 3.8, 0.9],
-      [-4.6, 0.4, 1.2, 0.65],
-      [4.7, 0.5, 0.6, 0.8],
-      [-3.4, 0.6, -4.1, 0.95],
-      [3.6, 0.45, -4.6, 0.7],
-    ];
-    for (const [x, y, z, radius] of rockPositions) {
-      const rock = createCylinder(engine, {
+    // --- Level geometry -------------------------------------------------
+    // A walled courtyard with a pillar-lined avenue, two raised platforms
+    // reached by ramps, ruins and a shrine behind the neon gate.
+    const stoneMaterial = makePbrMaterial(engine, [0.052, 0.062, 0.082, 1], 0, 0.85);
+    const darkStoneMaterial = makePbrMaterial(engine, [0.028, 0.034, 0.048, 1], 0, 0.9);
+    const bandCyanMaterial = createFlatMaterial(engine);
+    bandCyanMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.25, 2.6, 3.0, 1));
+    const bandMagentaMaterial = createFlatMaterial(engine);
+    bandMagentaMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(2.6, 0.3, 2.2, 1));
+    const wallStripMaterial = createFlatMaterial(engine);
+    wallStripMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.3, 2.4, 2.8, 1));
+
+    const addBox = (
+      size: [number, number, number],
+      position: [number, number, number],
+      material: ReturnType<typeof makePbrMaterial>,
+      rotation?: [number, number, number]
+    ) => {
+      const box = createCube(engine, {
+        widthVector: Vector3.fromCopy3(...size),
+        material,
+        physics: { use: true, move: false, density: 1, friction: 0.9, restitution: 0 },
+      });
+      box.localPosition = Vector3.fromCopy3(...position);
+      if (rotation != null) box.localEulerAngles = Vector3.fromCopy3(...rotation);
+      entities.push(box);
+      return box;
+    };
+
+    const addPillar = (
+      x: number,
+      z: number,
+      radius: number,
+      height: number,
+      band: 'cyan' | 'magenta' | null
+    ) => {
+      const pillar = createCylinder(engine, {
         radiusBottom: radius,
         radiusTop: radius,
-        height: y * 2,
-        radialSegments: 7,
-        material: rockMaterial,
+        height,
+        radialSegments: 12,
+        material: stoneMaterial,
         physics: { use: true, move: false, density: 1, friction: 0.8, restitution: 0 },
       });
-      rock.localPosition = Vector3.fromCopy3(x, y, z);
-      entities.push(rock);
+      pillar.localPosition = Vector3.fromCopy3(x, height / 2, z);
+      entities.push(pillar);
+      if (band != null) {
+        const ring = createCylinder(engine, {
+          radiusBottom: radius + 0.03,
+          radiusTop: radius + 0.03,
+          height: 0.16,
+          radialSegments: 12,
+          material: band === 'cyan' ? bandCyanMaterial : bandMagentaMaterial,
+        });
+        ring.localPosition = Vector3.fromCopy3(x, height * 0.62, z);
+        entities.push(ring);
+      }
+    };
+
+    // Perimeter walls.
+    addBox([55.2, 2.6, 0.7], [0, 1.3, -27.6], darkStoneMaterial);
+    addBox([55.2, 2.6, 0.7], [0, 1.3, 27.6], darkStoneMaterial);
+    addBox([0.7, 2.6, 55.2], [-27.6, 1.3, 0], darkStoneMaterial);
+    addBox([0.7, 2.6, 55.2], [27.6, 1.3, 0], darkStoneMaterial);
+
+    // Corner towers.
+    for (const [x, z] of [
+      [-26, -26],
+      [26, -26],
+      [-26, 26],
+      [26, 26],
+    ] as const) {
+      addPillar(x, z, 1.7, 10, 'cyan');
+    }
+
+    // Avenue pillars flanking the path from the spawn to the gate.
+    const avenueZ = [10, 2, -6, -12];
+    avenueZ.forEach((z, index) => {
+      addPillar(-6, z, 0.9, 7.5, index % 2 === 0 ? 'magenta' : 'cyan');
+      addPillar(6, z, 0.9, 7.5, index % 2 === 0 ? 'cyan' : 'magenta');
+    });
+
+    // Raised side platforms with ramps.
+    addBox([10, 2.4, 10], [-14, 1.2, 0], stoneMaterial);
+    addBox([10, 2.4, 10], [14, 1.2, 0], stoneMaterial);
+    // 2.4 m rise over a 7 m run (~19 degrees), wide enough for the fox.
+    addBox([4, 0.35, 7.4], [-14, 1.2, 8.5], stoneMaterial, [0.3303, 0, 0]);
+    addBox([4, 0.35, 7.4], [14, 1.2, 8.5], stoneMaterial, [0.3303, 0, 0]);
+
+    // Low ruin walls that create side alleys without blocking the route.
+    addBox([8, 1.4, 0.7], [-19, 0.7, -10], stoneMaterial);
+    addBox([8, 1.4, 0.7], [19, 0.7, -10], stoneMaterial);
+    addBox([0.7, 1.8, 9], [-19, 0.9, 10], stoneMaterial);
+    addBox([0.7, 1.8, 7], [19, 0.9, 5], stoneMaterial);
+
+    // Scattered boulders.
+    addPillar(-21, 16, 0.7, 1.2, null);
+    addPillar(21, 14, 0.65, 1.0, null);
+    addPillar(-22, -4, 0.75, 1.3, null);
+    addPillar(22, -14, 0.6, 1.1, null);
+
+    // Shrine framing the goal gate: two megapillars and a lit back wall.
+    addPillar(-4.4, GATE_Z, 1.1, 9.5, 'magenta');
+    addPillar(4.4, GATE_Z, 1.1, 9.5, 'magenta');
+    addBox([22, 6, 1], [0, 3, -22], darkStoneMaterial);
+    for (const x of [-4, 0, 4]) {
+      const strip = createCube(engine, {
+        widthVector: Vector3.fromCopy3(0.22, 4.2, 0.12),
+        material: wallStripMaterial,
+      });
+      strip.localPosition = Vector3.fromCopy3(x, 3, -21.45);
+      entities.push(strip);
     }
 
     const gateMaterial = createFlatMaterial(engine);
@@ -341,7 +433,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const setupResult = await pipeline.setup(initialSize.width, initialSize.height, {
       isBloom: true,
       isShadow: true,
-      shadowMapSize: window.matchMedia('(max-width: 640px)').matches ? 512 : 1024,
+      shadowMapSize: window.matchMedia('(max-width: 640px)').matches ? 512 : 2048,
     });
     if (setupResult.isErr()) {
       throw new Error('ForwardRenderPipeline setup failed');
