@@ -5,6 +5,7 @@ import {
   ForwardRenderPipeline,
   GltfImporter,
   LightType,
+  Quaternion,
   RapierCharacterControllerStrategy,
   RapierPhysicsStrategy,
   Scalar,
@@ -37,6 +38,8 @@ const COLLECT_DISTANCE = 0.95;
 const GATE_Z = -18;
 const GOAL_CROSS_HALF_WIDTH = 1.05;
 const SPARK_COUNT = 28;
+// The Fox capsule is shifted toward the nose to match the long quadruped.
+const FOX_CAPSULE_FORWARD = 1.0;
 const FOX_SPAWN = Vector3.fromCopy3(0, 0.2, 14);
 
 const ORB_POSITIONS = [
@@ -147,21 +150,26 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     for (const root of foxRoots) {
       modelRoot.addChild(root.getSceneGraph());
     }
+    const modelBaseX = -foxModelCenter.x * foxScale;
+    const modelBaseY = -foxModelMinY * foxScale;
+    const modelBaseZ = -foxModelCenter.z * foxScale;
     modelRoot.getTransform().localScale = Vector3.fromCopy3(foxScale, foxScale, foxScale);
-    modelRoot.getTransform().localPosition = Vector3.fromCopy3(
-      -foxModelCenter.x * foxScale,
-      -foxModelMinY * foxScale,
-      -foxModelCenter.z * foxScale
-    );
+    modelRoot.getTransform().localPosition = Vector3.fromCopy3(modelBaseX, modelBaseY, modelBaseZ);
     characterEntity.position = FOX_SPAWN;
 
     const characterShape = characterEntity.getShape();
     characterShape.isShapeGizmoVisible = false;
+    // The Fox is a long quadruped: a narrow centered capsule lets the head
+    // sink into pillars and walls. Use a wider capsule shifted toward the
+    // nose so the visible front stops at the wall while the tail trails
+    // behind. The Fox always turns toward its movement direction, so the
+    // shifted side is always the one facing obstacles.
     const capsuleAabb = new AABB();
-    capsuleAabb.minPoint = Vector3.fromCopy3(-0.3, 0, -0.3);
-    capsuleAabb.maxPoint = Vector3.fromCopy3(0.3, 1.7, 0.3);
+    capsuleAabb.minPoint = Vector3.fromCopy3(-0.55, 0, -0.55);
+    capsuleAabb.maxPoint = Vector3.fromCopy3(0.55, 1.7, 0.55);
     const shapeIndex = characterShape.addCapsuleFromAabb(capsuleAabb, {
-      origin: Vector3.fromCopy3(0, 0, 0),
+      origin: Vector3.fromCopy3(0, 0, -FOX_CAPSULE_FORWARD),
+      maxRadiusToHeightRatio: 0.35,
     });
     const characterController = characterEntity.getCharacterController();
     characterController.setup(new RapierCharacterControllerStrategy(), {
@@ -502,6 +510,8 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     // ambiguous at 180 degrees (the quaternion is fine, but the decomposition
     // can pick an equivalent representation with a different Y angle).
     let facingYaw = Math.PI;
+    let modelTilt = Quaternion.fromCopy4(0, 0, 0, 1);
+    let modelDrop = 0;
     let collected = 0;
     let gateOpened = false;
     let goalReached = false;
@@ -644,6 +654,40 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         if (facingYaw < -Math.PI) facingYaw += Math.PI * 2;
         characterEntity.getTransform().localEulerAngles = Vector3.fromCopy3(0, facingYaw, 0);
       }
+
+      // The capsule contact point sits FOX_CAPSULE_FORWARD ahead of the model
+      // origin. On a slope that lifts the model off the visual surface, so
+      // align the model with the ground normal and lower it by the same
+      // amount. The correction is smoothed to avoid popping at ramp edges.
+      const groundContact = characterController.groundContact;
+      let targetTilt = Quaternion.fromCopy4(0, 0, 0, 1);
+      let targetDrop = 0;
+      if (characterController.isGrounded && groundContact != null) {
+        const normal = groundContact.normal;
+        const nx = normal.x;
+        const ny = normal.y;
+        const nz = normal.z;
+        if (ny < 0.995 && ny > 0.05) {
+          const sinYaw = Math.sin(facingYaw);
+          const cosYaw = Math.cos(facingYaw);
+          targetDrop = (-FOX_CAPSULE_FORWARD * (nx * sinYaw + nz * cosYaw)) / ny;
+          const localNx = nx * cosYaw - nz * sinYaw;
+          const localNz = nx * sinYaw + nz * cosYaw;
+          targetTilt = Quaternion.fromToRotation(
+            Vector3.fromCopy3(0, 1, 0),
+            Vector3.fromCopy3(localNx, ny, localNz)
+          );
+        }
+      }
+      const tiltBlend = Math.min(1, dt * 12);
+      modelTilt = Quaternion.qlerp(modelTilt, targetTilt, tiltBlend);
+      modelDrop += (targetDrop - modelDrop) * tiltBlend;
+      modelRoot.getTransform().localRotation = modelTilt;
+      modelRoot.getTransform().localPosition = Vector3.fromCopy3(
+        modelBaseX,
+        modelBaseY - modelDrop,
+        modelBaseZ
+      );
 
       characterAnimation?.update(dt);
       if (animationState != null) {
