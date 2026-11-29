@@ -8,7 +8,7 @@ import { CubeTexture, HdriFormat, type Engine } from 'rhodonite';
  * RGBA8 textures, so they work on iOS WebGL where HDR/half-float cubemaps are
  * not usable as IBL sources. All three cubemaps are generated from the
  * original 2K equirectangular Wooden Lounge HDR: the environment is
- * panorama-to-cube, the diffuse map is a 256px Lambertian irradiance map, and
+ * panorama-to-cube, the diffuse map is a 1024px Lambertian irradiance map, and
  * the specular map maps roughness to the top six of the ten mip levels plus
  * one level beyond roughness 1.0 (the lowest four are not sampled; see
  * RhodoniteTS docs/design-notes/specular-ibl-mip-skip.md).
