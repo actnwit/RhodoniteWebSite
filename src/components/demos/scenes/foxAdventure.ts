@@ -32,8 +32,13 @@ import { sizeCanvas } from '../lib/webgl';
 import type { CreateDemoSceneOptions, DemoSceneHandle } from '../types';
 
 const FOX_URL = `${import.meta.env.BASE_URL}demos/assets/Fox.glb`;
-const WALK_SPEED = 1.4;
-const RUN_SPEED = 3.6;
+// The courtyard is 56 m across, so the Fox moves faster than in the small
+// garden. The original values are kept as the clip calibration references,
+// which makes Walk/Run play faster instead of only sliding over the ground.
+const WALK_SPEED = 2.2;
+const RUN_SPEED = 5.5;
+const ANIM_REFERENCE_WALK_SPEED = 1.4;
+const ANIM_REFERENCE_RUN_SPEED = 3.6;
 const COLLECT_DISTANCE = 0.95;
 const GATE_Z = -18;
 const GOAL_CROSS_HALF_WIDTH = 1.05;
@@ -464,9 +469,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       foxRoot,
       mapping,
       {
-        referenceWalkSpeed: WALK_SPEED,
-        referenceRunSpeed: RUN_SPEED,
-        runSpeedThreshold: (WALK_SPEED + RUN_SPEED) * 0.5,
+        referenceWalkSpeed: ANIM_REFERENCE_WALK_SPEED,
+        referenceRunSpeed: ANIM_REFERENCE_RUN_SPEED,
+        runSpeedThreshold: 3.5,
+        maxPlaybackSpeed: 1.8,
         crossFadeDuration: 0.2,
       }
     );
