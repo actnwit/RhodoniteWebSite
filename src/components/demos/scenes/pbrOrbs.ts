@@ -118,7 +118,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       : undefined;
     const envRenderPass = envExpression?.renderPasses[0];
 
-    const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 1024;
+    const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 2048;
     const shadowSystem = new ShadowSystem(engine, shadowMapSize);
     const shadowExpressions = shadowSystem.getExpressions(entities);
 

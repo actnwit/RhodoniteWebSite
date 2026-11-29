@@ -12,7 +12,14 @@ export async function createDemoEngine(canvas: HTMLCanvasElement): Promise<Engin
     approach: ProcessApproach.WebGL2,
     canvas,
     notToDisplayRnInfoAtInit: true,
-    config: new Config({ isClusteredForwardEnabled: false }),
+    config: new Config({
+      isClusteredForwardEnabled: false,
+      // Every WebGL demo has at most one shadow-casting light. maxLightNumber is the shadow-slot
+      // count, and ShadowSystem allocates a shadow map layer per slot for both the regular and the
+      // point shadow arrays. Keeping it at 1 lets the demos use a 2048 shadow map without the
+      // 6-layer allocation (about 300 MB per engine at RG16F + RGBA16F).
+      maxLightNumber: 1,
+    }),
     webglOption: {
       alpha: false,
       antialias: false,
