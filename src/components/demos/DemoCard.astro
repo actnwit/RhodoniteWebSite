@@ -38,7 +38,12 @@ const aspectClass =
     : aspect === 'portrait'
       ? 'aspect-square sm:aspect-video'
       : 'aspect-[4/3]';
-const hint = sceneId === 'sponza-tour' ? messages.hintTour : messages.hintOrbit;
+const hint =
+  sceneId === 'sponza-tour'
+    ? messages.hintTour
+    : sceneId === 'fox-adventure'
+      ? messages.hintFox
+      : messages.hintOrbit;
 ---
 
 <section

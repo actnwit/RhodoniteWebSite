@@ -21,6 +21,8 @@ interface DemoOrbitOptions {
   dolly?: number;
   /** Idle auto-rotation speed in degrees per second. 0 disables it. */
   autoRotateDegPerSec?: number;
+  /** Keep the orbit target centered on a moving target. */
+  followTargetAABB?: boolean;
 }
 
 export interface DemoOrbit {
@@ -57,6 +59,7 @@ export function createDemoOrbit(options: DemoOrbitOptions): DemoOrbit {
   const cameraEntity = createCameraControllerEntity(engine, true);
   const controller = cameraEntity.getCameraController().controller as OrbitCameraController;
   controller.unregisterEventListeners();
+  controller.followTargetAABB = options.followTargetAABB ?? false;
 
   const camera = cameraEntity.getCamera();
   camera.zNear = zNear;
