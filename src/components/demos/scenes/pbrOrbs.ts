@@ -1,13 +1,10 @@
 import {
   Expression,
-  LightType,
   MeshRendererComponent,
   RenderPass,
   Scalar,
-  ShadowSystem,
   Vector3,
   Vector4,
-  createLightWithCameraEntity,
   createPbrUberMaterial,
   createPlane,
   createSphere,
@@ -21,8 +18,8 @@ import { sizeCanvas } from '../lib/webgl';
 import type { CreateDemoSceneOptions, DemoSceneHandle } from '../types';
 
 /**
- * A metallic/roughness sweep of PBR spheres with IBL and a shadow-casting
- * directional light. Based on Rhodonite's ClusteredForward sample.
+ * A metallic/roughness sweep of PBR spheres lit by image-based lighting
+ * only. Based on Rhodonite's ClusteredForward sample.
  */
 export async function createScene(options: CreateDemoSceneOptions): Promise<DemoSceneHandle> {
   const { canvas, width, height, dpr, reducedMotion, onFirstFrame } = options;
@@ -34,7 +31,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const entities: ISceneGraphEntity[] = [];
     const spheres: ISceneGraphEntity[] = [];
 
-    const floorMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
+    const floorMaterial = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
     floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.24, 0.22, 0.28, 1));
     floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
     floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.6));
@@ -59,7 +56,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     for (let row = 0; row < metallicValues.length; row++) {
       for (let col = 0; col < roughnessValues.length; col++) {
         const color = colorPalette[row] ?? [0.9, 0.9, 0.9];
-        const material = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
+        const material = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
         material.setParameter('baseColorFactor', Vector4.fromCopy4(color[0], color[1], color[2], 1));
         material.setParameter(
           'metallicFactor',
@@ -81,15 +78,6 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         spheres.push(sphere);
       }
     }
-
-    const keyLight = createLightWithCameraEntity(engine);
-    const keyLightComponent = keyLight.getLight();
-    keyLightComponent.type = LightType.Directional;
-    keyLightComponent.intensity = 2.2;
-    keyLightComponent.color = Vector3.fromCopy3(1.0, 0.95, 0.9);
-    keyLightComponent.castShadow = true;
-    keyLight.localEulerAngles = Vector3.fromCopy3(-0.78, -2.36, 0);
-    keyLight.localPosition = Vector3.fromCopy3(-4, 10, -6);
 
     orbit = createDemoOrbit({
       engine,
@@ -118,10 +106,6 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       : undefined;
     const envRenderPass = envExpression?.renderPasses[0];
 
-    const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 1024;
-    const shadowSystem = new ShadowSystem(engine, shadowMapSize);
-    const shadowExpressions = shadowSystem.getExpressions(entities);
-
     const renderPass = new RenderPass(engine);
     renderPass.clearColor = Vector4.fromCopy4(0.015, 0.012, 0.02, 1);
     // The environment pass clears color; the scene draws over it.
@@ -143,12 +127,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       lastTime = now;
 
       orbit?.update(dt);
-      shadowSystem.setDepthBiasPV(entities);
-      engine.process([
-        ...shadowExpressions,
-        ...(envExpression ? [envExpression] : []),
-        expression,
-      ]);
+      engine.process([...(envExpression ? [envExpression] : []), expression]);
 
       if (!firstFrame) {
         firstFrame = true;
