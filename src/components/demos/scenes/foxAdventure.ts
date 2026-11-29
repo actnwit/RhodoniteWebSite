@@ -1,0 +1,518 @@
+import {
+  AABB,
+  AnimationComponent,
+  CharacterAnimationController,
+  ForwardRenderPipeline,
+  GltfImporter,
+  LightType,
+  RapierCharacterControllerStrategy,
+  RapierPhysicsStrategy,
+  Scalar,
+  Vector3,
+  Vector4,
+  createCharacterControllerEntity,
+  createCube,
+  createCylinder,
+  createFlatMaterial,
+  createGroupEntity,
+  createLightEntity,
+  createLightWithCameraEntity,
+  createPlane,
+  createPbrUberMaterial,
+  createSphere,
+  type Frame,
+  type ISceneGraphEntity,
+} from 'rhodonite';
+import { createDemoEngine } from '../lib/engine';
+import { loadDemoIBL } from '../lib/ibl';
+import { createDemoOrbit, type DemoOrbit } from '../lib/orbit';
+import { ensureRapier } from '../lib/rapier';
+import { sizeCanvas } from '../lib/webgl';
+import type { CreateDemoSceneOptions, DemoSceneHandle } from '../types';
+
+const FOX_URL = `${import.meta.env.BASE_URL}demos/assets/Fox.glb`;
+const WALK_SPEED = 1.4;
+const RUN_SPEED = 3.6;
+const COLLECT_DISTANCE = 0.95;
+const GATE_Z = -6.5;
+const FOX_SPAWN = Vector3.fromCopy3(0, 0.2, 4.5);
+
+const ORB_POSITIONS = [
+  [-2.5, 0.9, 2.4],
+  [2.5, 0.9, 1.8],
+  [-3.8, 0.9, -0.4],
+  [3.8, 0.9, -1.1],
+  [-2.4, 0.9, -3.0],
+  [2.4, 0.9, -3.6],
+  [0, 0.9, -1.4],
+  [0, 0.9, -5.0],
+] as const;
+
+const ORB_COLORS = [
+  [0.2, 3.2, 3.0, 1],
+  [3.2, 0.35, 2.4, 1],
+  [3.4, 2.2, 0.2, 1],
+  [0.4, 2.8, 1.2, 1],
+] as const;
+
+function copyPosition(entity: ISceneGraphEntity): Vector3 {
+  const position = entity.getSceneGraph().worldPosition;
+  return Vector3.fromCopy3(position.x, position.y, position.z);
+}
+
+function makePbrMaterial(
+  engine: Parameters<typeof createPbrUberMaterial>[0],
+  color: [number, number, number, number],
+  metallic: number,
+  roughness: number
+) {
+  const material = createPbrUberMaterial(engine, { isLighting: true, isShadow: true });
+  material.setParameter('baseColorFactor', Vector4.fromCopy4(...color));
+  material.setParameter('metallicFactor', Scalar.fromCopyNumber(metallic));
+  material.setParameter('roughnessFactor', Scalar.fromCopyNumber(roughness));
+  // The ForwardRenderPipeline renders into a linear HDR buffer and applies
+  // tone mapping afterwards, so materials must not encode to sRGB here.
+  material.setParameter('makeOutputSrgb', Scalar.fromCopyNumber(0));
+  return material;
+}
+
+/**
+ * A third-person Fox adventure in a moonlit PBR garden. The Fox is moved by a
+ * Rapier kinematic character controller, animated with its Survey/Walk/Run
+ * clips, and followed by an orbit camera. Glowing orbs and a gate are rendered
+ * through Rhodonite's ForwardRenderPipeline with bloom and shadows.
+ */
+export async function createScene(options: CreateDemoSceneOptions): Promise<DemoSceneHandle> {
+  const { canvas, width, height, dpr, reducedMotion, onFirstFrame, onCollect } = options;
+  const initialSize = sizeCanvas(canvas, width, height, dpr);
+
+  await ensureRapier();
+  const engine = await createDemoEngine(canvas);
+  let orbit: DemoOrbit | undefined;
+  let pipeline: ForwardRenderPipeline | undefined;
+  let characterAnimation: CharacterAnimationController | undefined;
+
+  try {
+    orbit = createDemoOrbit({
+      engine,
+      canvas,
+      reducedMotion,
+      fovy: 40,
+      zNear: 0.1,
+      zFar: 100,
+      rotX: 0,
+      rotY: -12,
+      dolly: 0.86,
+      autoRotateDegPerSec: 0,
+      followTargetAABB: true,
+    });
+
+    const foxExpression = await GltfImporter.importFromUrl(engine, FOX_URL, {
+      defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
+    });
+    const mainPass = foxExpression.renderPasses[0];
+    if (!mainPass) throw new Error('Fox expression has no render pass');
+
+    mainPass.clearColor = Vector4.fromCopy4(0.004, 0.007, 0.018, 1);
+    mainPass.toClearColorBuffer = true;
+    mainPass.toClearDepthBuffer = true;
+    mainPass.cameraComponent = orbit.camera;
+
+    // The Fox GLB has separate top-level skeleton and skinned-mesh roots.
+    // Parent both under one model group so the character controller moves the
+    // whole fox, and use their merged AABB for the camera/capsule.
+    const foxRoots = mainPass.sceneTopLevelGraphComponents.map(component => component.entity);
+    const foxRoot = foxRoots[0];
+    if (!foxRoot || foxRoots.length === 0) throw new Error('Fox root entity not found');
+
+    // The Fox glTF mesh is authored at about 79 units tall and its skinned
+    // AABB is not reliable before the first render, so scale/center it from
+    // the known asset bounds. The result is a 1.7 m character.
+    const foxScale = 1.7 / 79.03;
+    const foxModelCenter = Vector3.fromCopy3(0, 39.39, -10.73);
+    const foxModelMinY = -0.12;
+
+    const characterEntity = createCharacterControllerEntity(engine);
+    const modelRoot = createGroupEntity(engine);
+    characterEntity.addChild(modelRoot.getSceneGraph());
+    for (const root of foxRoots) {
+      modelRoot.addChild(root.getSceneGraph());
+    }
+    modelRoot.getTransform().localScale = Vector3.fromCopy3(foxScale, foxScale, foxScale);
+    modelRoot.getTransform().localPosition = Vector3.fromCopy3(
+      -foxModelCenter.x * foxScale,
+      -foxModelMinY * foxScale,
+      -foxModelCenter.z * foxScale
+    );
+    characterEntity.position = FOX_SPAWN;
+
+    const characterShape = characterEntity.getShape();
+    characterShape.isShapeGizmoVisible = false;
+    const capsuleAabb = new AABB();
+    capsuleAabb.minPoint = Vector3.fromCopy3(-0.3, 0, -0.3);
+    capsuleAabb.maxPoint = Vector3.fromCopy3(0.3, 1.7, 0.3);
+    const shapeIndex = characterShape.addCapsuleFromAabb(capsuleAabb, {
+      origin: Vector3.fromCopy3(0, 0, 0),
+    });
+    const characterController = characterEntity.getCharacterController();
+    characterController.setup(new RapierCharacterControllerStrategy(), {
+      shapeIndex,
+      maxStepHeight: 0.25,
+      minStepWidth: 0.2,
+      snapToGroundDistance: 0.15,
+    });
+    // The Fox glTF faces +Z; turn it toward the gate at the start. This has to
+    // happen after setup(), which snapshots the entity's current transform.
+    characterEntity.getTransform().localEulerAngles = Vector3.fromCopy3(0, Math.PI, 0);
+
+    const entities: ISceneGraphEntity[] = [];
+
+    const groundMaterial = makePbrMaterial(
+      engine,
+      [0.026, 0.042, 0.046, 1],
+      0.05,
+      0.9
+    );
+    const ground = createPlane(engine, {
+      width: 24,
+      height: 24,
+      uSpan: 1,
+      vSpan: 1,
+      material: groundMaterial,
+      physics: { use: true, move: false, density: 1, friction: 0.9, restitution: 0 },
+    });
+    entities.push(ground);
+
+    const rockMaterial = makePbrMaterial(engine, [0.085, 0.1, 0.125, 1], 0.15, 0.7);
+    const rockPositions: [number, number, number, number][] = [
+      [-3.2, 0.45, 4.4, 0.75],
+      [3.4, 0.55, 3.8, 0.9],
+      [-4.6, 0.4, 1.2, 0.65],
+      [4.7, 0.5, 0.6, 0.8],
+      [-3.4, 0.6, -4.1, 0.95],
+      [3.6, 0.45, -4.6, 0.7],
+    ];
+    for (const [x, y, z, radius] of rockPositions) {
+      const rock = createCylinder(engine, {
+        radiusBottom: radius,
+        radiusTop: radius,
+        height: y * 2,
+        radialSegments: 7,
+        material: rockMaterial,
+        physics: { use: true, move: false, density: 1, friction: 0.8, restitution: 0 },
+      });
+      rock.localPosition = Vector3.fromCopy3(x, y, z);
+      entities.push(rock);
+    }
+
+    const gateMaterial = createFlatMaterial(engine);
+    gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(1.8, 0.35, 3.0, 1));
+    const gateParts: { size: Vector3; position: Vector3 }[] = [
+      { size: Vector3.fromCopy3(0.35, 2.4, 0.4), position: Vector3.fromCopy3(-1.35, 1.2, 0) },
+      { size: Vector3.fromCopy3(0.35, 2.4, 0.4), position: Vector3.fromCopy3(1.35, 1.2, 0) },
+      { size: Vector3.fromCopy3(3.05, 0.3, 0.4), position: Vector3.fromCopy3(0, 2.55, 0) },
+    ];
+    for (const part of gateParts) {
+      const gatePart = createCube(engine, {
+        widthVector: part.size,
+        material: gateMaterial,
+        physics: { use: true, move: false, density: 1, friction: 0.8, restitution: 0 },
+      });
+      gatePart.localPosition = Vector3.fromCopy3(part.position.x, part.position.y, GATE_Z);
+      entities.push(gatePart);
+    }
+
+    const keyLight = createLightWithCameraEntity(engine);
+    const keyLightComponent = keyLight.getLight();
+    keyLightComponent.type = LightType.Directional;
+    keyLightComponent.intensity = 1.6;
+    keyLightComponent.color = Vector3.fromCopy3(0.62, 0.72, 1.0);
+    keyLightComponent.castShadow = true;
+    keyLight.localEulerAngles = Vector3.fromCopy3(-0.75, 0.45, 0);
+    keyLight.localPosition = Vector3.fromCopy3(-4, 9, 5);
+
+    const gateLight = createLightEntity(engine);
+    const gateLightComponent = gateLight.getLight();
+    gateLightComponent.type = LightType.Point;
+    gateLightComponent.range = 7;
+    gateLightComponent.intensity = 4;
+    gateLightComponent.color = Vector3.fromCopy3(0.6, 0.2, 1.0);
+    gateLight.localPosition = Vector3.fromCopy3(0, 1.6, GATE_Z);
+
+    const ibl = await loadDemoIBL(engine);
+
+    const orbs = ORB_POSITIONS.map(([x, y, z], index) => {
+      const material = createFlatMaterial(engine);
+      material.setParameter(
+        'diffuseColorFactor',
+        (() => {
+          const color = ORB_COLORS[index % ORB_COLORS.length];
+          return Vector4.fromCopy4(color[0], color[1], color[2], color[3]);
+        })()
+      );
+      const entity = createSphere(engine, {
+        radius: 0.16,
+        widthSegments: 20,
+        heightSegments: 14,
+        material,
+      });
+      entity.getTransform().localPosition = Vector3.fromCopy3(x, y, z);
+      return {
+        entity,
+        base: Vector3.fromCopy3(x, y, z),
+        phase: index * 0.8,
+        collected: false,
+      };
+    });
+
+    // Invisible camera-focus sphere: the orbiting camera needs a stable AABB
+    // while the skinned Fox is animated and moved by the controller.
+    const focusMaterial = createFlatMaterial(engine);
+    focusMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0, 0, 0, 0));
+    const focus = createSphere(engine, {
+      radius: 0.9,
+      widthSegments: 8,
+      heightSegments: 6,
+      material: focusMaterial,
+    });
+    focus.getSceneGraph().isVisible = false;
+    focus.getTransform().localPosition = Vector3.fromCopy3(0, 0.9, 0);
+    characterEntity.addChild(focus.getSceneGraph());
+
+    mainPass.addEntities([...entities, ...orbs.map(orb => orb.entity), focus]);
+    orbit.setTargets([focus]);
+
+    pipeline = new ForwardRenderPipeline(engine);
+    const setupResult = await pipeline.setup(initialSize.width, initialSize.height, {
+      isBloom: true,
+      isShadow: true,
+      shadowMapSize: window.matchMedia('(max-width: 640px)').matches ? 512 : 1024,
+    });
+    if (setupResult.isErr()) {
+      throw new Error('ForwardRenderPipeline setup failed');
+    }
+    pipeline.setExpressions([foxExpression], { isTransmission: false });
+    pipeline.setIBLTextures(ibl.diffuse, ibl.specular);
+    // The Wooden Lounge HDRI is bright for an indoor scene; dial the ambient
+    // down so the orbs, gate and key light keep the moonlit mood.
+    pipeline.setDiffuseIBLContribution(0.7);
+    pipeline.setSpecularIBLContribution(0.7);
+
+    AnimationComponent.setIsAnimating(engine, true);
+    const mapping = {
+      idle: ['Survey'],
+      walk: ['Walk'],
+      run: ['Run'],
+    };
+    characterAnimation = new CharacterAnimationController(
+      characterController,
+      foxRoot,
+      mapping,
+      {
+        referenceWalkSpeed: WALK_SPEED,
+        referenceRunSpeed: RUN_SPEED,
+        runSpeedThreshold: (WALK_SPEED + RUN_SPEED) * 0.5,
+        crossFadeDuration: 0.2,
+      }
+    );
+    for (let step = 0; step < 8 && !characterController.isGrounded; step++) {
+      RapierPhysicsStrategy.update(undefined, 1 / 60, engine);
+    }
+    characterAnimation.initialize('idle');
+
+    const pressedKeys = new Set<string>();
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
+        pressedKeys.add(event.code);
+        event.preventDefault();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => pressedKeys.delete(event.code);
+    const onWindowBlur = () => pressedKeys.clear();
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+
+    let externalMoveX = 0;
+    let externalMoveY = 0;
+    // Track the character yaw ourselves: reading it back from Euler angles is
+    // ambiguous at 180 degrees (the quaternion is fine, but the decomposition
+    // can pick an equivalent representation with a different Y angle).
+    let facingYaw = Math.PI;
+    let collected = 0;
+    let gateOpened = false;
+    let clock = 0;
+    let lastTime = 0;
+    let started = false;
+    let firstFrame = false;
+    let currentReducedMotion = reducedMotion;
+
+    onCollect?.(0, orbs.length);
+
+    const openGate = () => {
+      if (gateOpened) return;
+      gateOpened = true;
+      gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.35, 3.4, 1.0, 1));
+      gateLightComponent.color = Vector3.fromCopy3(0.25, 1.0, 0.45);
+      gateLightComponent.intensity = 7;
+    };
+
+    const collectOrbs = () => {
+      if (collected === orbs.length) return;
+      const foxPosition = copyPosition(characterEntity);
+      for (const orb of orbs) {
+        if (orb.collected) continue;
+        const dx = orb.base.x - foxPosition.x;
+        const dz = orb.base.z - foxPosition.z;
+        if (Math.hypot(dx, dz) < COLLECT_DISTANCE) {
+          orb.collected = true;
+          orb.entity.getSceneGraph().isVisible = false;
+          collected++;
+          onCollect?.(collected, orbs.length);
+        }
+      }
+      if (collected === orbs.length) openGate();
+    };
+
+    const draw = (frame: Frame) => {
+      const now = performance.now();
+      const dt = lastTime === 0 ? 1 / 60 : Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+      clock += dt;
+
+      if (!currentReducedMotion) {
+        for (const orb of orbs) {
+          if (orb.collected) continue;
+          orb.entity.getTransform().localPosition = Vector3.fromCopy3(
+            orb.base.x,
+            orb.base.y + Math.sin(clock * 1.4 + orb.phase) * 0.09,
+            orb.base.z
+          );
+          orb.entity.getTransform().localEulerAngles = Vector3.fromCopy3(
+            0,
+            clock * 0.8 + orb.phase,
+            0
+          );
+        }
+      }
+
+      const keyboardX =
+        (pressedKeys.has('KeyD') ? 1 : 0) - (pressedKeys.has('KeyA') ? 1 : 0);
+      const keyboardY =
+        (pressedKeys.has('KeyW') ? 1 : 0) - (pressedKeys.has('KeyS') ? 1 : 0);
+      let inputX = externalMoveX + keyboardX;
+      let inputY = externalMoveY + keyboardY;
+      const inputLength = Math.hypot(inputX, inputY);
+      if (inputLength > 1) {
+        inputX /= inputLength;
+        inputY /= inputLength;
+      }
+      const magnitude = Math.min(1, inputLength);
+      const stickMagnitude = Math.hypot(externalMoveX, externalMoveY);
+      const isRunning =
+        pressedKeys.has('ShiftLeft') ||
+        pressedKeys.has('ShiftRight') ||
+        stickMagnitude > 0.65;
+      const speed = magnitude * (isRunning ? RUN_SPEED : WALK_SPEED);
+
+      const cameraForward = Vector3.subtract(
+        orbit!.camera.directionInner,
+        orbit!.camera.eyeInner
+      );
+      const flatForward = Vector3.fromCopy3(cameraForward.x, 0, cameraForward.z);
+      const forward =
+        flatForward.length() > 0.0001
+          ? Vector3.normalize(flatForward)
+          : Vector3.fromCopy3(0, 0, -1);
+      const right = Vector3.cross(forward, Vector3.fromCopy3(0, 1, 0));
+      let movement = Vector3.add(
+        Vector3.multiply(forward, inputY),
+        Vector3.multiply(right, inputX)
+      );
+      if (movement.length() > 1) {
+        movement = Vector3.normalize(movement);
+      }
+      characterController.setDesiredHorizontalVelocity(
+        Vector3.multiply(movement, speed)
+      );
+
+      if (magnitude > 0.05) {
+        const targetYaw = Math.atan2(movement.x, movement.z);
+        const deltaYaw = Math.atan2(
+          Math.sin(targetYaw - facingYaw),
+          Math.cos(targetYaw - facingYaw)
+        );
+        facingYaw += deltaYaw * Math.min(1, dt * 12);
+        if (facingYaw > Math.PI) facingYaw -= Math.PI * 2;
+        if (facingYaw < -Math.PI) facingYaw += Math.PI * 2;
+        characterEntity.getTransform().localEulerAngles = Vector3.fromCopy3(0, facingYaw, 0);
+      }
+
+      characterAnimation?.update(dt);
+      collectOrbs();
+      // Falling off the garden edge should reset the run instead of dropping
+      // the character (and the camera) into the void.
+      if (characterEntity.position.y < -4) {
+        characterController.teleport(FOX_SPAWN);
+        facingYaw = Math.PI;
+        characterEntity.getTransform().localEulerAngles = Vector3.fromCopy3(0, facingYaw, 0);
+      }
+      orbit!.update(dt);
+      engine.process(frame);
+
+      if (!firstFrame) {
+        firstFrame = true;
+        onFirstFrame();
+      }
+    };
+
+    return {
+      start() {
+        if (started) return;
+        started = true;
+        lastTime = performance.now();
+        pipeline?.startRenderLoop(draw);
+      },
+      stop() {
+        if (!started) return;
+        started = false;
+        engine.stopRenderLoop();
+      },
+      resize(nextWidth, nextHeight, nextDpr) {
+        const next = sizeCanvas(canvas, nextWidth, nextHeight, nextDpr);
+        pipeline?.resize(next.width, next.height);
+        if (orbit) orbit.camera.aspect = nextWidth / nextHeight;
+      },
+      destroy() {
+        engine.stopRenderLoop();
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onWindowBlur);
+        characterAnimation?.destroy();
+        orbit?.destroy();
+        engine.destroy();
+      },
+      setReducedMotion(flag) {
+        currentReducedMotion = flag;
+        orbit?.setReducedMotion(flag);
+      },
+      setMoveInput(x: number, y: number) {
+        externalMoveX = Math.max(-1, Math.min(1, x));
+        externalMoveY = Math.max(-1, Math.min(1, y));
+      },
+    };
+  } catch (error) {
+    characterAnimation?.destroy();
+    orbit?.destroy();
+    engine.destroy();
+    throw error;
+  }
+}

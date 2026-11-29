@@ -34,6 +34,7 @@ const LOADERS: Record<DemoId, () => Promise<SceneModule>> = {
   raymarching: () => import('./scenes/raymarching'),
   'node-graph': () => import('./scenes/nodeGraph'),
   'vrm-effekseer-laser': () => import('./scenes/vrmEffekseerLaser'),
+  'fox-adventure': () => import('./scenes/foxAdventure'),
   'sponza-tour': () => import('./scenes/sponzaTour'),
 };
 
@@ -106,6 +107,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const [wind, setWind] = useState(0);
   const [nodeParams, setNodeParams] = useState<NodeParams>(DEFAULT_NODE_PARAMS);
   const [autoFire, setAutoFire] = useState(false);
+  const [orbsCollected, setOrbsCollected] = useState(0);
+  const [orbTotal, setOrbTotal] = useState(0);
+  const [joystick, setJoystick] = useState({ x: 0, y: 0 });
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -121,10 +125,17 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const windRef = useRef(0);
   const nodeParamsRef = useRef<NodeParams>(DEFAULT_NODE_PARAMS);
   const autoFireRef = useRef(false);
+  const joystickPadRef = useRef<HTMLDivElement | null>(null);
+  const joystickPointerRef = useRef<number | null>(null);
 
   const updateStatus = useCallback((next: Status) => {
     statusRef.current = next;
     setStatus(next);
+  }, []);
+
+  const handleCollect = useCallback((collected: number, total: number) => {
+    setOrbsCollected(collected);
+    setOrbTotal(total);
   }, []);
 
   const initScene = useCallback(async () => {
@@ -162,6 +173,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
             updateStatus('ready');
           }
         },
+        onCollect: handleCollect,
       });
 
       if (disposedRef.current || !visibleRef.current || !pageVisibleRef.current) {
@@ -187,7 +199,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         updateStatus(visibleRef.current && pageVisibleRef.current ? 'error' : 'idle');
       }
     }
-  }, [sceneId, updateStatus]);
+  }, [handleCollect, sceneId, updateStatus]);
 
   const destroyScene = useCallback(() => {
     handleRef.current?.destroy();
@@ -377,12 +389,65 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     handleRef.current?.setAutoFire?.(next);
   }, []);
 
+  const updateJoystick = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const pad = joystickPadRef.current;
+    if (!pad) return;
+    const rect = pad.getBoundingClientRect();
+    const maxDistance = rect.width * 0.32;
+    let dx = event.clientX - (rect.left + rect.width / 2);
+    let dy = event.clientY - (rect.top + rect.height / 2);
+    const distance = Math.hypot(dx, dy);
+    if (distance > maxDistance) {
+      dx = (dx / distance) * maxDistance;
+      dy = (dy / distance) * maxDistance;
+    }
+    setJoystick({ x: dx, y: dy });
+    handleRef.current?.setMoveInput?.(dx / maxDistance, -dy / maxDistance);
+  }, []);
+
+  const handleJoystickPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (joystickPointerRef.current != null) return;
+      joystickPointerRef.current = event.pointerId;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Pointer capture can fail for synthetic events; movement still works.
+      }
+      event.preventDefault();
+      updateJoystick(event);
+    },
+    [updateJoystick]
+  );
+
+  const handleJoystickPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (joystickPointerRef.current !== event.pointerId) return;
+      event.preventDefault();
+      updateJoystick(event);
+    },
+    [updateJoystick]
+  );
+
+  const handleJoystickPointerEnd = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (joystickPointerRef.current !== event.pointerId) return;
+    joystickPointerRef.current = null;
+    setJoystick({ x: 0, y: 0 });
+    handleRef.current?.setMoveInput?.(0, 0);
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Ignore.
+    }
+  }, []);
+
   const hasBlend = sceneId === 'animated-fox';
   const hasReset = sceneId === 'physics';
   const hasTour = sceneId === 'sponza-tour';
   const hasExpression = sceneId === 'vrm-expression';
   const hasNodeGraph = sceneId === 'node-graph';
   const hasFire = sceneId === 'vrm-effekseer-laser';
+  const hasFox = sceneId === 'fox-adventure';
 
   return (
     <div
@@ -397,15 +462,38 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         role="application"
         aria-label={ariaLabel}
         aria-busy={status === 'loading'}
-        aria-keyshortcuts={hasTour ? undefined : 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'}
+        aria-keyshortcuts={
+          hasTour
+            ? undefined
+            : hasFox
+              ? 'W A S D Shift ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'
+              : 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'
+        }
         tabIndex={0}
       />
 
       {status === 'ready' && (
         <div className="pointer-events-none absolute left-3 top-3 flex">
-          <span className="rounded-md border border-line bg-ink-900/75 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur">
-            {hasTour ? messages.hintTour : messages.hintOrbit}
+          <span
+            className={`rounded-md border border-line bg-ink-900/75 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur ${
+              hasFox ? 'hidden sm:inline-block' : ''
+            }`}
+          >
+            {hasTour ? messages.hintTour : hasFox ? messages.hintFox : messages.hintOrbit}
           </span>
+        </div>
+      )}
+
+      {status === 'ready' && hasFox && orbTotal > 0 && (
+        <div className="pointer-events-none absolute right-3 top-3 flex flex-col items-end gap-1">
+          <span className="rounded-md border border-line bg-ink-900/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted backdrop-blur">
+            {messages.orbs} {orbsCollected}/{orbTotal}
+          </span>
+          {orbsCollected === orbTotal && (
+            <span className="rounded-md border border-rhodo-400/50 bg-rhodo-500/20 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-rhodo-100 backdrop-blur">
+              {messages.allOrbs}
+            </span>
+          )}
         </div>
       )}
 
@@ -439,6 +527,21 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         >
           {messages.reset}
         </button>
+      )}
+
+      {status === 'ready' && hasFox && (
+        <div
+          ref={joystickPadRef}
+          role="group"
+          aria-label={messages.move}
+          onPointerDown={handleJoystickPointerDown}
+          onPointerMove={handleJoystickPointerMove}
+          onPointerUp={handleJoystickPointerEnd}
+          onPointerCancel={handleJoystickPointerEnd}
+          className="absolute bottom-3 left-3 z-10 h-20 w-20 touch-none select-none rounded-full border border-line-strong bg-ink-900/55 backdrop-blur sm:h-24 sm:w-24"
+        >
+          <span className="pointer-events-none absolute left-1/2 top-1/2 h-10 w-10 rounded-full border border-line-strong bg-ink-800/90 shadow-lg shadow-black/40" style={{ transform: `translate(calc(-50% + ${joystick.x}px), calc(-50% + ${joystick.y}px))` }} />
+        </div>
       )}
 
       {status === 'ready' && hasFire && (
@@ -612,7 +715,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         </div>
       )}
 
-      <p className="sr-only">{hasTour ? messages.hintTour : messages.hintKeyboard}</p>
+      <p className="sr-only">
+        {hasTour ? messages.hintTour : hasFox ? messages.hintFox : messages.hintKeyboard}
+      </p>
     </div>
   );
 };

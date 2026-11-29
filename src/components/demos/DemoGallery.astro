@@ -21,6 +21,10 @@ const messages: DemoMessages = {
   hintOrbit: t('demos.hint.orbit'),
   hintTour: t('demos.hint.tour'),
   hintKeyboard: t('demos.hint.keyboard'),
+  hintFox: t('demos.hint.fox'),
+  move: t('demos.foxAdventure.move'),
+  orbs: t('demos.foxAdventure.orbs'),
+  allOrbs: t('demos.foxAdventure.allOrbs'),
   blendFrom: t('demos.fox.blend.from'),
   blendTo: t('demos.fox.blend.to'),
   blendLabel: t('demos.fox.blend.label'),
@@ -163,6 +167,21 @@ const demos: {
       t('demos.tech.shadows'),
     ],
     aspect: 'standard',
+  },
+  {
+    id: 'fox-adventure',
+    title: t('demos.foxAdventure.title'),
+    description: t('demos.foxAdventure.description'),
+    tags: [
+      t('demos.tech.webgl2'),
+      t('demos.tech.gltf'),
+      t('demos.tech.thirdPerson'),
+      t('demos.tech.rapier'),
+      t('demos.tech.bloom'),
+      t('demos.tech.ibl'),
+      t('demos.tech.shadows'),
+    ],
+    aspect: 'wide',
   },
 ];
 
@@ -320,6 +339,16 @@ const credits = [
         tags={demos[9].tags}
         messages={messages}
         aspect={demos[9].aspect}
+      />
+
+      <DemoCard
+        sceneId={demos[10].id}
+        index={11}
+        title={demos[10].title}
+        description={demos[10].description}
+        tags={demos[10].tags}
+        messages={messages}
+        aspect={demos[10].aspect}
       />
     </div>
 

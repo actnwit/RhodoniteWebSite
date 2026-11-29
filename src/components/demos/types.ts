@@ -8,6 +8,7 @@ export type DemoId =
   | 'raymarching'
   | 'node-graph'
   | 'vrm-effekseer-laser'
+  | 'fox-adventure'
   | 'sponza-tour';
 
 export type NodeGraphParameter = 'metallic' | 'roughness' | 'bandFrequency' | 'hue';
@@ -25,6 +26,10 @@ export interface DemoMessages {
   hintOrbit: string;
   hintTour: string;
   hintKeyboard: string;
+  hintFox: string;
+  move: string;
+  orbs: string;
+  allOrbs: string;
   blendFrom: string;
   blendTo: string;
   blendLabel: string;
@@ -68,6 +73,8 @@ export interface DemoSceneHandle {
   fire?(): void;
   /** Enables or disables the auto-fire loop. */
   setAutoFire?(enabled: boolean): void;
+  /** Joystick movement input, x = right and y = forward, each in [-1, 1]. */
+  setMoveInput?(x: number, y: number): void;
 }
 
 export interface CreateDemoSceneOptions {
@@ -77,4 +84,6 @@ export interface CreateDemoSceneOptions {
   dpr: number;
   reducedMotion: boolean;
   onFirstFrame: () => void;
+  /** Progress callback for demos with collectibles. */
+  onCollect?: (collected: number, total: number) => void;
 }
