@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getDpr, isWebGL2Available, isWebGpuAvailable } from './lib/webgl';
+import { runExclusive, waitForScrollIdle } from './lib/scheduler';
+import { getDpr, isWebGL2Available, isWebGpuAvailable, releaseWebGLContext } from './lib/webgl';
 import type {
   CreateDemoSceneOptions,
   DemoId,
@@ -121,6 +122,9 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   const reducedMotionRef = useRef(false);
   const disposedRef = useRef(false);
   const statusRef = useRef<Status>('idle');
+  const dataSaverRef = useRef(false);
+  // Invalidates an in-flight init when the card leaves the viewport.
+  const initTokenRef = useRef(0);
   const blendRef = useRef(0.5);
   const expressionRef = useRef('neutral');
   const windRef = useRef(0);
@@ -157,95 +161,237 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     }, 4500);
   }, [clearGoalTimer]);
 
+  const hasBlend = sceneId === 'animated-fox';
+  const hasReset = sceneId === 'physics';
+  const hasTour = sceneId === 'sponza-tour';
+  const hasExpression = sceneId === 'vrm-expression';
+  const hasNodeGraph = sceneId === 'node-graph';
+  const hasFire = sceneId === 'vrm-effekseer-laser';
+  const hasFox = sceneId === 'fox-adventure';
+
+  const ariaKeyShortcuts = hasTour
+    ? undefined
+    : hasFox
+      ? 'W A S D Shift ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'
+      : 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home';
+
+  const onContextLost = useCallback(
+    (event: Event) => {
+      event.preventDefault();
+      handleRef.current?.stop();
+      updateStatus('contextLost');
+    },
+    [updateStatus]
+  );
+
+  /**
+   * Creates a fresh canvas for one scene. An engine owns its canvas: releasing
+   * the context on destroy makes the element unusable, so it is never reused.
+   */
+  const createCanvas = useCallback((): HTMLCanvasElement | null => {
+    const container = containerRef.current;
+    if (!container) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'block h-full w-full touch-pan-y outline-none';
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', ariaLabel);
+    canvas.setAttribute('aria-busy', 'true');
+    if (ariaKeyShortcuts != null) canvas.setAttribute('aria-keyshortcuts', ariaKeyShortcuts);
+    canvas.tabIndex = 0;
+    canvas.addEventListener('webglcontextlost', onContextLost);
+
+    container.prepend(canvas);
+    canvasRef.current = canvas;
+    return canvas;
+  }, [ariaKeyShortcuts, ariaLabel, onContextLost]);
+
+  const disposeCanvasElement = useCallback(
+    (canvas: HTMLCanvasElement) => {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      releaseWebGLContext(canvas);
+      canvas.remove();
+    },
+    [onContextLost]
+  );
+
+  const disposeCanvas = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (canvas == null) return;
+    canvasRef.current = null;
+    disposeCanvasElement(canvas);
+  }, [disposeCanvasElement]);
+
   const initScene = useCallback(async () => {
     if (initializedRef.current || statusRef.current === 'unsupported') return;
 
     const container = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !canvas) return;
+    if (!container) return;
 
     clearGoalTimer();
     setGoalReached(false);
     initializedRef.current = true;
+    const token = ++initTokenRef.current;
+    const isCurrent = () =>
+      !disposedRef.current &&
+      initTokenRef.current === token &&
+      visibleRef.current &&
+      pageVisibleRef.current &&
+      !dataSaverRef.current;
+
+    // Never build a scene during a flick. A fast scroll crosses many cards,
+    // and starting their heavy loads would spike memory for scenes that are
+    // already offscreen when the loads finish.
+    await waitForScrollIdle();
+
+    if (!isCurrent()) {
+      if (initTokenRef.current === token) {
+        initializedRef.current = false;
+        if (!disposedRef.current) updateStatus('idle');
+      }
+      return;
+    }
+
     updateStatus('loading');
 
-    const rect = container.getBoundingClientRect();
-    const width = Math.max(1, rect.width);
-    const height = Math.max(1, rect.height);
-    const dpr = getDpr(width);
-    const reducedMotion = reducedMotionRef.current;
-
     try {
-      const module = await LOADERS[sceneId]();
-      if (disposedRef.current || !visibleRef.current || !pageVisibleRef.current) {
-        initializedRef.current = false;
-        if (!disposedRef.current) updateStatus('idle');
+      // Only one engine is constructed at a time across the whole page. Jobs
+      // whose card scrolled away while queued are skipped by the predicate.
+      const created = await runExclusive(async () => {
+        if (!isCurrent()) return undefined;
+
+        const module = await LOADERS[sceneId]();
+        if (!isCurrent()) return undefined;
+
+        const rect = container.getBoundingClientRect();
+        const width = Math.max(1, rect.width);
+        const height = Math.max(1, rect.height);
+        const dpr = getDpr(width);
+        const reducedMotion = reducedMotionRef.current;
+
+        const canvas = createCanvas();
+        if (canvas == null) return undefined;
+
+        try {
+          const handle = await module.createScene({
+            canvas,
+            width,
+            height,
+            dpr,
+            reducedMotion,
+            onFirstFrame: () => {
+              if (isCurrent()) updateStatus('ready');
+            },
+            onCollect: handleCollect,
+            onGoal: handleGoal,
+          });
+          return { handle, canvas };
+        } catch (error) {
+          // createScene destroyed the engine it may have built. The canvas is
+          // unusable either way, so drop it before reporting the failure.
+          if (canvasRef.current === canvas) canvasRef.current = null;
+          disposeCanvasElement(canvas);
+          throw error;
+        }
+      }, isCurrent);
+
+      if (created == null) {
+        if (initTokenRef.current === token) {
+          initializedRef.current = false;
+          if (!disposedRef.current) updateStatus('idle');
+        }
         return;
       }
 
-      const handle = await module.createScene({
-        canvas,
-        width,
-        height,
-        dpr,
-        reducedMotion,
-        onFirstFrame: () => {
-          if (!disposedRef.current && visibleRef.current && pageVisibleRef.current) {
-            updateStatus('ready');
-          }
-        },
-        onCollect: handleCollect,
-        onGoal: handleGoal,
-      });
-
-      if (disposedRef.current || !visibleRef.current || !pageVisibleRef.current) {
-        handle.destroy();
-        initializedRef.current = false;
-        if (!disposedRef.current) updateStatus('idle');
+      if (!isCurrent()) {
+        // The card left the viewport while the scene was being built. Release
+        // the canvas that this scene actually owns; a newer scene may already
+        // have installed its own canvas.
+        try {
+          created.handle.destroy();
+        } finally {
+          if (canvasRef.current === created.canvas) canvasRef.current = null;
+          disposeCanvasElement(created.canvas);
+        }
+        if (initTokenRef.current === token) {
+          initializedRef.current = false;
+          if (!disposedRef.current) updateStatus('idle');
+        }
         return;
       }
 
-      handleRef.current = handle;
-      handle.setBlendRatio?.(blendRef.current);
-      handle.setExpression?.(expressionRef.current);
-      handle.setWind?.(windRef.current);
+      handleRef.current = created.handle;
+      created.handle.setBlendRatio?.(blendRef.current);
+      created.handle.setExpression?.(expressionRef.current);
+      created.handle.setWind?.(windRef.current);
       for (const control of NODE_CONTROLS) {
-        handle.setNodeParameter?.(control.name, nodeParamsRef.current[control.name]);
+        created.handle.setNodeParameter?.(control.name, nodeParamsRef.current[control.name]);
       }
-      handle.setAutoFire?.(autoFireRef.current);
-      if (visibleRef.current && pageVisibleRef.current) handle.start();
+      created.handle.setAutoFire?.(autoFireRef.current);
+      if (visibleRef.current && pageVisibleRef.current) created.handle.start();
     } catch (error) {
       console.error('[Rhodonite demo] failed to initialize', error);
-      initializedRef.current = false;
-      if (!disposedRef.current) {
-        updateStatus(visibleRef.current && pageVisibleRef.current ? 'error' : 'idle');
+      if (initTokenRef.current === token) {
+        initializedRef.current = false;
+        if (!disposedRef.current) {
+          updateStatus(visibleRef.current && pageVisibleRef.current ? 'error' : 'idle');
+        }
       }
     }
-  }, [clearGoalTimer, handleCollect, handleGoal, sceneId, updateStatus]);
+  }, [
+    clearGoalTimer,
+    createCanvas,
+    disposeCanvasElement,
+    handleCollect,
+    handleGoal,
+    sceneId,
+    updateStatus,
+  ]);
 
   const destroyScene = useCallback(() => {
-    handleRef.current?.destroy();
-    handleRef.current = null;
+    // Invalidate any init that is still waiting for the scroll to settle or
+    // for its turn in the creation queue.
+    initTokenRef.current += 1;
     initializedRef.current = false;
+
+    const handle = handleRef.current;
+    handleRef.current = null;
+    try {
+      handle?.destroy();
+    } catch (error) {
+      console.error('[Rhodonite demo] failed to destroy the scene', error);
+    }
+
+    // Drop the WebGL context, not just the engine. Rhodonite does not release
+    // the render pipeline's render targets or the context itself, and iOS
+    // Safari keeps that GPU memory until the context is lost. The element is
+    // removed as well; the next scene receives a fresh canvas.
+    disposeCanvas();
+
     if (statusRef.current !== 'unsupported') {
       updateStatus('idle');
     }
-  }, [updateStatus]);
+  }, [disposeCanvas, updateStatus]);
 
   // Owns the scene lifetime. Declared first so the cleanup runs last-in-first-out.
   useEffect(() => {
     disposedRef.current = false;
     return () => {
       disposedRef.current = true;
+      initTokenRef.current += 1;
       if (goalTimerRef.current != null) {
         window.clearTimeout(goalTimerRef.current);
         goalTimerRef.current = null;
       }
-      handleRef.current?.destroy();
-      handleRef.current = null;
-      initializedRef.current = false;
+      try {
+        handleRef.current?.destroy();
+      } finally {
+        handleRef.current = null;
+        initializedRef.current = false;
+        disposeCanvas();
+      }
     };
-  }, []);
+  }, [disposeCanvas]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -273,7 +419,10 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     ).connection;
     const slow =
       connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g';
-    if (connection?.saveData || slow) setDataSaver(true);
+    if (connection?.saveData || slow) {
+      dataSaverRef.current = true;
+      setDataSaver(true);
+    }
   }, [sceneId, updateStatus]);
 
   useEffect(() => {
@@ -289,7 +438,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
         const handle = handleRef.current;
 
         if (entry.isIntersecting) {
-          if (!initializedRef.current && !dataSaver) {
+          if (!initializedRef.current && !dataSaverRef.current) {
             void initScene();
           } else if (handle && pageVisibleRef.current) {
             handle.start();
@@ -300,19 +449,21 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
           destroyScene();
         }
       },
-      { rootMargin: '200px', threshold: 0.1 }
+      // No root margin: an offscreen card must not keep a second engine alive.
+      // Astro's client:visible still hydrates the viewer 200 px ahead of time.
+      { rootMargin: '0px', threshold: 0.05 }
     );
 
     observer.observe(container);
     return () => observer.disconnect();
-  }, [attempt, dataSaver, initScene, destroyScene]);
+  }, [attempt, initScene, destroyScene]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
       pageVisibleRef.current = document.visibilityState === 'visible';
       if (pageVisibleRef.current) {
         if (visibleRef.current) {
-          if (!initializedRef.current && !dataSaver) void initScene();
+          if (!initializedRef.current && !dataSaverRef.current) void initScene();
           else handleRef.current?.start();
         }
       } else {
@@ -323,7 +474,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [dataSaver, initScene, destroyScene]);
+  }, [initScene, destroyScene]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -349,19 +500,10 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     };
   }, []);
 
+  // The canvas is created imperatively, so mirror the busy state as it changes.
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const onContextLost = (event: Event) => {
-      event.preventDefault();
-      handleRef.current?.stop();
-      updateStatus('contextLost');
-    };
-
-    canvas.addEventListener('webglcontextlost', onContextLost);
-    return () => canvas.removeEventListener('webglcontextlost', onContextLost);
-  }, [updateStatus]);
+    canvasRef.current?.setAttribute('aria-busy', status === 'loading' ? 'true' : 'false');
+  }, [status]);
 
   const retry = useCallback(() => {
     destroyScene();
@@ -369,6 +511,7 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
   }, [destroyScene]);
 
   const loadNow = useCallback(() => {
+    dataSaverRef.current = false;
     setDataSaver(false);
     if (!initializedRef.current) void initScene();
   }, [initScene]);
@@ -467,14 +610,6 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
     }
   }, []);
 
-  const hasBlend = sceneId === 'animated-fox';
-  const hasReset = sceneId === 'physics';
-  const hasTour = sceneId === 'sponza-tour';
-  const hasExpression = sceneId === 'vrm-expression';
-  const hasNodeGraph = sceneId === 'node-graph';
-  const hasFire = sceneId === 'vrm-effekseer-laser';
-  const hasFox = sceneId === 'fox-adventure';
-
   return (
     <div
       ref={containerRef}
@@ -482,22 +617,6 @@ export const DemoViewer: React.FC<DemoViewerProps> = ({ sceneId, messages, ariaL
       data-demo-state={status}
       data-demo-scene={sceneId}
     >
-      <canvas
-        ref={canvasRef}
-        className="block h-full w-full touch-pan-y outline-none"
-        role="application"
-        aria-label={ariaLabel}
-        aria-busy={status === 'loading'}
-        aria-keyshortcuts={
-          hasTour
-            ? undefined
-            : hasFox
-              ? 'W A S D Shift ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'
-              : 'ArrowLeft ArrowRight ArrowUp ArrowDown + - Home'
-        }
-        tabIndex={0}
-      />
-
       {status === 'ready' && (
         <div className="pointer-events-none absolute left-3 top-3 flex">
           <span

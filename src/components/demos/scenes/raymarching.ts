@@ -621,8 +621,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const pipeline = new ForwardRenderPipeline(engine);
     // A 1024 map leaves visible stair-steps on the SDF shadow at this framing.
     // 2048 quadruples the texels on desktop while keeping the shadow map arrays
-    // within a reasonable GPU budget; phones stay at 1024.
-    const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 1024 : 2048;
+    // within a reasonable GPU budget. The card is small on phones, so 512 keeps
+    // the shadow budget in the same range as the other mobile demos.
+    const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 2048;
     await pipeline.setup(initialSize.width, initialSize.height, {
       isBloom: false,
       isShadow: true,

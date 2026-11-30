@@ -30,3 +30,27 @@ export function sizeCanvas(
   canvas.height = pixelHeight;
   return { width: pixelWidth, height: pixelHeight };
 }
+
+/**
+ * Frees the GPU resources of a canvas' WebGL2 context immediately.
+ *
+ * Rhodonite's `Engine.destroy()` stops the render loop and deletes the objects
+ * it tracks, but it never releases the WebGL context itself. Anything it does
+ * not track (render targets created by the render pipeline, IBL cube maps) and
+ * the context's draw buffers stay in GPU memory until the browser garbage
+ * collects the canvas, which iOS Safari does not do promptly under memory
+ * pressure. `WEBGL_lose_context` drops all of it at once.
+ *
+ * The context cannot be reused afterwards, so the viewer mounts a fresh canvas
+ * before it creates the next engine.
+ */
+export function releaseWebGLContext(canvas: HTMLCanvasElement | null): void {
+  if (canvas == null) return;
+  try {
+    const gl = canvas.getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    // A lost context throws in some browsers; the canvas is detached and
+    // garbage collected either way.
+  }
+}

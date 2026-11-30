@@ -16,8 +16,20 @@ import { CubeTexture, HdriFormat, type Engine } from 'rhodonite';
  * is loaded from its native RGB9_E5 PNG variant: 4 bytes per texel and
  * filtered in linear radiance, which avoids RGBE filtering banding. The
  * diffuse/environment maps stay RGBE to limit texture memory.
+ *
+ * The diffuse map is the largest texture each engine owns: 6 faces at 1024²
+ * RGBA is 24 MB of GPU memory. An irradiance map is extremely low-frequency,
+ * so phones load the 512² bake instead (6 MB) and keep the 1024² version for
+ * larger screens.
  */
 const IBL_BASE = `${import.meta.env.BASE_URL}demos/assets/ibl/wooden_lounge`;
+const SMALL_SCREEN_QUERY = '(max-width: 640px)';
+
+function diffuseBaseUrl(): string {
+  const isSmallScreen =
+    typeof window !== 'undefined' && window.matchMedia(SMALL_SCREEN_QUERY).matches;
+  return `${IBL_BASE}/${isSmallScreen ? 'diffuse-512' : 'diffuse'}/diffuse`;
+}
 
 export interface DemoIBL {
   diffuse: CubeTexture;
@@ -36,7 +48,7 @@ export async function loadDemoIBL(
 ): Promise<DemoIBL> {
   const [diffuse, specular, environment] = await Promise.all([
     CubeTexture.loadFromUrl(engine, {
-      baseUrl: `${IBL_BASE}/diffuse/diffuse`,
+      baseUrl: diffuseBaseUrl(),
       mipmapLevelNumber: 1,
       isNamePosNeg: true,
       hdriFormat: HdriFormat.RGBE_PNG,
