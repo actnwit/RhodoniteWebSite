@@ -43,7 +43,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     await pipeline.setup(initialSize.width, initialSize.height, {
       isBloom: false,
       isShadow: true,
-      shadowMapSize: 1024,
+      // Six shadow slots are allocated (one per shadow-casting light group),
+      // so the 1024 map costs ~38 MB. The card is small on phones; 512 keeps
+      // the same look at a quarter of the memory.
+      shadowMapSize: window.matchMedia('(max-width: 640px)').matches ? 512 : 1024,
     });
 
     // The Sponza has no environment lighting requirement: all illumination comes
