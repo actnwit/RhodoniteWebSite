@@ -48,7 +48,7 @@ WebGLではUniform変数の更新が常に性能上の大きなボトルネッ�
 
 ### WebGL2とWebGPUへの対応
 
-RhodoniteはWebGL2とWebGPUの両方に対応しています。初期化時のプロセスアプローチ（`Rn.ProcessApproach.WebGL2` / `Rn.ProcessApproach.WebGPU`）を切り替えるだけで、どちらでも動作します。
+RhodoniteはWebGL2とWebGPUの両方に対応しています。初期化時のレンダーバックエンド（`Rn.RenderBackend.WebGL2` / `Rn.RenderBackend.WebGPU`）を切り替えるだけで、どちらでも動作します。
 
 ### Clustered Forwardレンダリング
 
@@ -127,7 +127,7 @@ import Rn from "rhodonite";
 (async () => {
   // Rhodoniteの初期化。描画処理方法（今回はWebGL2）と描画先canvasを指定
   const engine = await Rn.Engine.init({
-    approach: Rn.ProcessApproach.WebGL2,
+    backend: Rn.RenderBackend.WebGL2,
     canvas: document.getElementById("world") as HTMLCanvasElement,
   });
 

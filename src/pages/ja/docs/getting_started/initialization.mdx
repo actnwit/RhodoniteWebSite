@@ -11,17 +11,17 @@ import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
 
 Rhodoniteの初期化は簡単です。
 
-`Rn.Engine.init`メソッドで、プロセスアプローチと描画先のCanvasを指定します。`Rn.Engine.init`は非同期メソッドなので、`await`の指定を忘れないでください。
+`Rn.Engine.init`メソッドで、レンダーバックエンドと描画先のCanvasを指定します。`Rn.Engine.init`は非同期メソッドなので、`await`の指定を忘れないでください。
 戻り値として`Engine`インスタンスが返ります。エンティティやマテリアル、テクスチャの生成など、Rhodoniteの多くのAPIはこの`engine`を第一引数に取ります。
 
 ```javascript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world'),
 });
 ```
 
-### プロセスアプローチの一覧
+### レンダーバックエンドの一覧
 
 | 種類 | 特徴 |
 |:-----------|------------|
@@ -29,9 +29,11 @@ const engine = await Rn.Engine.init({
 | WebGPU | WebGPUで動作します。シェーダパラメータはストレージバッファ経由でGPUに渡されます。 |
 | None | グラフィックスAPIを使用しません。エンティティやコンポーネントなど、描画以外の機能だけを使う場合に指定します。 |
 
-> **注意:** 以前の`Uniform`および`DataTexture`アプローチは削除されました。
-> `ProcessApproach.DataTexture`は`ProcessApproach.WebGL2`に名称変更され、`ProcessApproach.Uniform`は廃止されました（代わりに`ProcessApproach.WebGL2`を使用してください）。
-> 削除されたアプローチを`Rn.Engine.init`に渡すとエラーになります。
+> **注意:** `ProcessApproach`は`RenderBackend`に、`Engine.init`の`approach`オプションは`backend`に名称変更されました（Rhodonite 0.28.0）。値（`WebGL2`、`WebGPU`、`None`）は変わりません。
+>
+> 以前の`Uniform`および`DataTexture`モードは削除されました。
+> `RenderBackend.DataTexture`は`RenderBackend.WebGL2`に名称変更され、`RenderBackend.Uniform`は廃止されました（代わりに`RenderBackend.WebGL2`を使用してください）。
+> 削除されたモードを`Rn.Engine.init`に渡すとエラーになります。
 
 ### エンジンの破棄
 
@@ -52,7 +54,7 @@ engine.destroy();
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({
     maxLightNumber: 8,
@@ -104,7 +106,7 @@ Rhodoniteはデフォルトで Clustered Forward レンダリングを使用し�
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGPU,
+  backend: Rn.RenderBackend.WebGPU,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({
     isClusteredForwardEnabled: true, // デフォルト
@@ -129,7 +131,7 @@ const engine = await Rn.Engine.init({
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({ logLevel: Rn.LogLevel.Info }),
 });
@@ -144,7 +146,7 @@ engine.logger.logLevel = Rn.LogLevel.Debug;
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({
     cgApiDebugConsoleOutput: true,

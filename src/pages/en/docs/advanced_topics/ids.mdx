@@ -35,7 +35,7 @@ UniqueID assigned to an instance of Entity. It is often used to retrieve or spec
 
 ```javascript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.None,
+  backend: Rn.RenderBackend.None,
   canvas: document.getElementById('world')
 });
 const entityRepository = engine.entityRepository;
@@ -52,7 +52,7 @@ const rnObject = new Rn.RnObject();
 console.log(rnObject.objectUID);
 
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.None,
+  backend: Rn.RenderBackend.None,
   canvas: document.getElementById('world')
 });
 
@@ -72,7 +72,7 @@ ScopedID of the component instance.
 
 ```javascript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.None,
+  backend: Rn.RenderBackend.None,
   canvas: document.getElementById('world')
 });
 const entityRepository = engine.entityRepository;

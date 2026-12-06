@@ -15,7 +15,7 @@ export const RnViewer = ({ gltfFilePath, width, height, isAnimating }: RnViewerP
       const iblDirectoryPath = 'https://storage.googleapis.com/emadurandal-3d.appspot.com/rhodonite/assets/ibl/papermill'
       const canvas = document.getElementById('world') as HTMLCanvasElement;
       const engine = await Rn.Engine.init({
-        approach: Rn.ProcessApproach.WebGL2,
+        backend: Rn.RenderBackend.WebGL2,
         canvas,
         config: new Rn.Config({ cgApiDebugConsoleOutput: true }),
       });

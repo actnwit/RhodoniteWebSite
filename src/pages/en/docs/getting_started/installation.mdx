@@ -32,7 +32,7 @@ import Rn from 'rhodonite';
 
 document.body.onload = async function load() {
   const engine = await Rn.Engine.init({
-    approach: Rn.ProcessApproach.WebGL2,
+    backend: Rn.RenderBackend.WebGL2,
     canvas: document.getElementById('world') as HTMLCanvasElement,
   });
 
@@ -46,11 +46,11 @@ The ESModule builds (`dist/esm` and `dist/esmdev`) keep one file per source modu
 
 ```ts
 // main.ts
-import { Engine, MeshHelper, ProcessApproach, Vector3 } from 'rhodonite';
+import { Engine, MeshHelper, RenderBackend, Vector3 } from 'rhodonite';
 
 document.body.onload = async function load() {
   const engine = await Engine.init({
-    approach: ProcessApproach.WebGL2,
+    backend: RenderBackend.WebGL2,
     canvas: document.getElementById('world') as HTMLCanvasElement,
   });
 
@@ -70,14 +70,14 @@ import { createMToon1Material } from 'rhodonite/optional-materials';
 With named imports, two optional features must be enabled explicitly (the default `Rn` export enables them automatically).
 
 ```ts
-import { Engine, ProcessApproach, registerGizmos } from 'rhodonite';
+import { Engine, RenderBackend, registerGizmos } from 'rhodonite';
 
 // Gizmos (isTranslationGizmoVisible, isLightGizmoVisible, ...)
 registerGizmos();
 
 // WebXR / WebAR support. It can also be enabled later with `await engine.enableXR()`
 const engine = await Engine.init({
-  approach: ProcessApproach.WebGL2,
+  backend: RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   xr: true,
 });
@@ -92,7 +92,7 @@ export default {
 };
 ```
 
-`esbuild` accepts the same `define` option, and webpack takes `new webpack.DefinePlugin({ __RN_WEBGPU__: false })`. `Engine.init` throws an error when the excluded process approach is requested.
+`esbuild` accepts the same `define` option, and webpack takes `new webpack.DefinePlugin({ __RN_WEBGPU__: false })`. `Engine.init` throws an error when the excluded render backend is requested.
 
 Component classes are registered when they are first added to an entity, not when the library is imported. `EntityRepository.tryToAddComponentToEntityByTID()` finds only the core component classes (Transform, SceneGraph, Mesh, MeshRenderer, Camera, CameraController, Light and Animation) plus the classes added before; for any other component, pass the class to `EntityRepository.addComponentToEntity()`.
 
@@ -116,7 +116,7 @@ import Rn from 'node_modules/rhodonite/dist/esm/index.js'; // use as ESModule
 
 document.body.onload = async function load() {
   const engine = await Rn.Engine.init({
-    approach: Rn.ProcessApproach.WebGL2,
+    backend: Rn.RenderBackend.WebGL2,
     canvas: document.getElementById('world') as HTMLCanvasElement,
   });
 
@@ -178,7 +178,7 @@ In this case, you can use Rhodonite from `index.html` as follows
   <script>
     document.body.onload = async function load() {
       const engine = await Rn.Engine.init({
-        approach: Rn.ProcessApproach.WebGL2,
+        backend: Rn.RenderBackend.WebGL2,
         canvas: document.getElementById('world'),
       });
 
@@ -202,7 +202,7 @@ declare const Rn: typeof _Rn; // Use the window.Rn as Rn
 
 async function load() {
   const engine = await Rn.Engine.init({
-    approach: Rn.ProcessApproach.WebGL2,
+    backend: Rn.RenderBackend.WebGL2,
     canvas: document.getElementById('world') as HTMLCanvasElement
   });
 

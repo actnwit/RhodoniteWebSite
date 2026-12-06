@@ -39,9 +39,9 @@ const [poster, editor, pbr, vrm, shader] = await Promise.all([
 
 const quickStartCode = `import Rn from 'rhodonite';
 
-// Initialize Rhodonite with WebGPU (or Rn.ProcessApproach.WebGL2)
+// Initialize Rhodonite with WebGPU (or Rn.RenderBackend.WebGL2)
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGPU,
+  backend: Rn.RenderBackend.WebGPU,
   canvas: document.getElementById('world') as HTMLCanvasElement,
 });
 

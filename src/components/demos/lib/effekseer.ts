@@ -39,7 +39,7 @@ let effekseerPromise: Promise<EffekseerModule> | null = null;
 /**
  * Loads the EffekseerForWeb WebGL runtime and Rhodonite's Effekseer module.
  *
- * Rhodonite 0.26 does not bundle the Effekseer JS/WASM files: the wrapper must
+ * The Rhodonite package does not bundle the Effekseer JS/WASM files: the wrapper must
  * be assigned to `globalThis.effekseer`, and the native script/WASM paths are
  * passed to `ModuleManager.loadModule`. Both are shared by every scene, while
  * each EffekseerComponent owns its own context.
