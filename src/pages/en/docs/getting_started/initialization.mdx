@@ -11,17 +11,17 @@ import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
 
 Initialization of Rhodonite is simple.
 
-Call the `Rn.Engine.init` method with the process approach and the Canvas to draw to. `Rn.Engine.init` is asynchronous, so don't forget to specify `await`.
+Call the `Rn.Engine.init` method with the render backend and the Canvas to draw to. `Rn.Engine.init` is asynchronous, so don't forget to specify `await`.
 It returns an `Engine` instance. Most Rhodonite APIs (creating entities, materials, textures, etc.) take this `engine` as their first argument.
 
 ```javascript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world'),
 });
 ```
 
-### List of Process Approaches
+### List of Render Backends
 
 | Type | Characteristics |
 |:-----------|------------|
@@ -29,9 +29,11 @@ const engine = await Rn.Engine.init({
 | WebGPU | Works with WebGPU. Shader parameters are passed to the GPU through storage buffers. |
 | None | Does not use any graphics API. Use this when you only need non-rendering features such as entities and components. |
 
-> **Note:** The former `Uniform` and `DataTexture` approaches have been removed.
-> `ProcessApproach.DataTexture` was renamed to `ProcessApproach.WebGL2`, and `ProcessApproach.Uniform` no longer exists (use `ProcessApproach.WebGL2` instead).
-> Passing a removed approach to `Rn.Engine.init` throws an error.
+> **Note:** `ProcessApproach` was renamed to `RenderBackend`, and the `Engine.init` option `approach` to `backend` in Rhodonite 0.28.0. The values (`WebGL2`, `WebGPU`, `None`) are unchanged.
+>
+> The former `Uniform` and `DataTexture` modes have been removed.
+> `RenderBackend.DataTexture` was renamed to `RenderBackend.WebGL2`, and `RenderBackend.Uniform` no longer exists (use `RenderBackend.WebGL2` instead).
+> Passing a removed mode to `Rn.Engine.init` throws an error.
 
 ### Destroying the Engine
 
@@ -52,7 +54,7 @@ Properties you don't specify keep their default values. The configuration belong
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({
     maxLightNumber: 8,
@@ -104,7 +106,7 @@ To make point and spot lights without a `range` cullable, set `lightAutoRangeThr
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGPU,
+  backend: Rn.RenderBackend.WebGPU,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({
     isClusteredForwardEnabled: true, // default
@@ -129,7 +131,7 @@ Messages below the specified level are not output. The levels are as follows (fr
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({ logLevel: Rn.LogLevel.Info }),
 });
@@ -144,7 +146,7 @@ Especially, by setting the following, detailed shader error information can be o
 
 ```typescript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world') as HTMLCanvasElement,
   config: new Rn.Config({
     cgApiDebugConsoleOutput: true,

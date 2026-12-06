@@ -19,7 +19,7 @@ To create an Entity, do the following
 
 ```ts
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world')
 });
 const entityRepository = engine.entityRepository;
@@ -126,7 +126,7 @@ Rhodonite first creates an Engine instance with `Rn.Engine.init`, then builds Ex
 ```javascript
 // Initializes Rhodonite
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.WebGL2,
+  backend: Rn.RenderBackend.WebGL2,
   canvas: document.getElementById('world')
 });
 

@@ -36,7 +36,7 @@ Entityのインスタンスに割り当てられるUniqueIDです。特定のEnt
 
 ```javascript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.None,
+  backend: Rn.RenderBackend.None,
   canvas: document.getElementById('world')
 });
 const entityRepository = engine.entityRepository;
@@ -53,7 +53,7 @@ const rnObject = new Rn.RnObject();
 console.log(rnObject.objectUID);
 
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.None,
+  backend: Rn.RenderBackend.None,
   canvas: document.getElementById('world')
 });
 const entityRepository = engine.entityRepository;
@@ -72,7 +72,7 @@ console.log(entity.objectUID);
 
 ```javascript
 const engine = await Rn.Engine.init({
-  approach: Rn.ProcessApproach.None,
+  backend: Rn.RenderBackend.None,
   canvas: document.getElementById('world')
 });
 const entityRepository = engine.entityRepository;

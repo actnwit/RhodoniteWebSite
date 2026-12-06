@@ -1,4 +1,4 @@
-import { Config, Engine, ProcessApproach } from 'rhodonite';
+import { Config, Engine, RenderBackend } from 'rhodonite';
 
 /**
  * Layer sizes for the per-engine GPU instance-data buffer.
@@ -33,12 +33,12 @@ const WEBGL_INSTANCE_DATA_LAYER_RATIOS = [
  * Creates a WebGL2 Rhodonite engine for a demo canvas.
  *
  * Named exports are used throughout the demo code so Vite can tree-shake the
- * unbundled Rhodonite 0.26 build. The default `rhodonite` export is avoided on
+ * unbundled Rhodonite 0.28 build. The default `rhodonite` export is avoided on
  * purpose: it registers gizmos and enables XR loading globally.
  */
 export async function createDemoEngine(canvas: HTMLCanvasElement): Promise<Engine> {
   const engine = await Engine.init({
-    approach: ProcessApproach.WebGL2,
+    backend: RenderBackend.WebGL2,
     canvas,
     notToDisplayRnInfoAtInit: true,
     config: new Config({
@@ -71,7 +71,7 @@ export async function createDemoEngine(canvas: HTMLCanvasElement): Promise<Engin
  */
 export async function createDemoWebGpuEngine(canvas: HTMLCanvasElement): Promise<Engine> {
   return Engine.init({
-    approach: ProcessApproach.WebGPU,
+    backend: RenderBackend.WebGPU,
     canvas,
     notToDisplayRnInfoAtInit: true,
     config: new Config({
