@@ -1,0 +1,128 @@
+---
+title: 影
+description: Rhodoniteで影を描画する方法
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+Rhodoniteはシャドウマップで影を描画します。まずライトから見たシーンを深度テクスチャに描画し、次に各ピクセルがそのテクスチャを参照して、ライトから隠れているかどうかを判定します。
+ディレクショナル・スポット・ポイントライトが影を落とせます。
+
+最も簡単なのは`ForwardRenderPipeline`に任せる方法です。必要なものは4つです。
+
+1. `createLightWithCameraEntity`で作成し、`castShadow = true`にしたライト
+2. 影を受けるオブジェクトの、`isShadow: true`で作成したマテリアル
+3. `ForwardRenderPipeline.setup`での`isShadow: true`
+4. 影を落とすライトの数に足りる、`Rn.Config`の`maxLightNumber`
+
+## 1. 影を落とすライト
+
+ライトがシャドウマップを描画するにはカメラが必要です。`Rn.createLightWithCameraEntity`は、CameraComponentも持つライトEntityを作成します。このカメラは自動的にライトに追従します。
+
+```typescript
+const sun = Rn.createLightWithCameraEntity(engine);
+const light = sun.getLight();
+light.type = Rn.LightType.Directional;
+light.intensity = 1.2;
+light.castShadow = true;
+sun.localEulerAngles = Rn.Vector3.fromCopy3(-0.9, 0.6, 0);
+```
+
+## 2. 影を受けるマテリアル
+
+シャドウマップの参照はシェーダーの機能なので、マテリアルの作成時に有効にします。
+
+```typescript
+const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isShadow: true });
+material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0)); // ForwardRenderPipeline用
+```
+
+レンダーパス内のメッシュはすべて影を落とします。`isShadow`が決めるのは、その面が影を*受ける*かどうかだけです。
+glTFから読み込んだモデルでは、マテリアルはインポーターが作成します。インポーターに`shadow: true`を渡してください。
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, url, {
+  shadow: true,
+  defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }], // ForwardRenderPipeline用
+});
+```
+
+## 3. ForwardRenderPipelineで影を有効にする
+
+```typescript
+const pipeline = new Rn.ForwardRenderPipeline(engine);
+await pipeline.setup(canvas.width, canvas.height, {
+  isShadow: true,
+  shadowMapSize: 1024, // シャドウマップの解像度（デフォルト: 1024）
+});
+pipeline.setExpressions([expression]);
+
+pipeline.startRenderLoop((frame) => {
+  engine.process(frame);
+});
+```
+
+パイプラインは毎フレーム、シーンの描画前に、影を落とすすべてのライトのシャドウマップを描画します。オブジェクトやライトが動けば、影も自動的に更新されます。
+
+## 4. 影を落とすライトの数
+
+`Rn.Config`の`maxLightNumber`は、同時に影を落とせるライトの数です（デフォルト6）。
+スロットごとにシャドウマップのメモリが事前に確保されるので、実際に使う数を指定してください。
+
+```typescript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGL2,
+  canvas,
+  config: new Rn.Config({ maxLightNumber: 1 }),
+});
+```
+
+これはシーン内のライトの数を制限するものではありません。`castShadow`でないライトはスロットを使いません。
+
+## 例
+
+<iframe src="/examples/shadow/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Shadow)"
+     loading="lazy"
+   ></iframe>
+
+## ディレクショナルライトの影の調整
+
+ディレクショナルライトには位置が無いので、そのシャドウカメラはシーンのまわりの一定の範囲をカバーする平行投影カメラです。
+
+| LightComponentのプロパティ | デフォルト | 意味 |
+|:--|:--|:--|
+| `shadowAreaSizeForDirectionalLight` | 10 | シャドウマップがカバーする範囲の半分の大きさ（ワールド単位） |
+| `shadowZNearForDirectionalLight` | 0.1 | シャドウカメラの近クリップ面 |
+| `shadowCameraOffsetForDirectionalLight` | (0, 0, 0) | カバーする範囲をシーン中心からずらす量 |
+
+範囲はシーンがちょうど収まる大きさにしてください。範囲を広げると同じ数のシャドウマップのピクセルがより広い空間に引き伸ばされ、影の輪郭がギザギザになります。`shadowMapSize`を上げるとメモリと引き換えに輪郭がシャープになります。
+
+```typescript
+light.shadowAreaSizeForDirectionalLight = 6;
+```
+
+ポイントライトでは、`pointLightShadowFarPlane`でシャドウマップの遠クリップ面を指定します。デフォルト（-1）では、ライトのrange、または最も遠い影の受け手に自動的に合わせます。
+
+## ForwardRenderPipelineを使わない影
+
+レンダーパスを自分で管理する場合は、`Rn.ShadowSystem`を直接使います。指定したEntityのシャドウマップ用のExpressionを作成するので、それをシーンより先に処理します。
+
+```typescript
+const shadowSystem = new Rn.ShadowSystem(engine, 1024);
+const shadowExpressions = shadowSystem.getExpressions(entities);
+
+engine.startRenderLoop(() => {
+  shadowSystem.setDepthBiasPV(entities);
+  engine.process([...shadowExpressions, expression]);
+});
+```
+
+## 次へ
+
+[glTFアニメーション](/ja/tutorials/animation/gltf_animation/)に進んで、シーンを動かしましょう。
+
+</DocLayout>

@@ -1,0 +1,146 @@
+---
+title: Camera
+description: How to set up cameras and camera controllers in Rhodonite
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## Camera entity
+
+A camera in Rhodonite is an entity with a `CameraComponent`. Create one with `Rn.createCameraEntity`.
+
+```typescript
+// The second argument makes this camera the current camera
+const cameraEntity = Rn.createCameraEntity(engine, true);
+const camera = cameraEntity.getCamera();
+```
+
+When you draw with `engine.processAuto()`, the scene is drawn from the current camera. If no camera exists, Rhodonite uses a default camera at the origin.
+
+The camera is placed and oriented with the Transform component of its entity, like any other entity.
+A camera looks along its local **-Z** axis, with +Y as its up direction.
+
+```typescript
+cameraEntity.localPosition = Rn.Vector3.fromCopy3(0, 6, 9);
+cameraEntity.localEulerAngles = Rn.Vector3.fromCopy3(-0.58, 0, 0); // look down a little
+```
+
+## Perspective projection
+
+By default a camera uses a perspective projection. The main properties are:
+
+| Property | Meaning |
+|:--|:--|
+| `setFovyAndChangeFocalLength(degree)` | The vertical field of view in degrees |
+| `aspect` | Width / height of the viewport. Update it when the canvas size changes. |
+| `zNear`, `zFar` | The near and far clipping distances |
+
+```typescript
+camera.setFovyAndChangeFocalLength(45);
+camera.aspect = canvas.width / canvas.height;
+camera.zNear = 0.1;
+camera.zFar = 1000;
+```
+
+Objects closer than `zNear` or farther than `zFar` are not drawn. Keep the ratio `zFar / zNear` as small as your scene allows: a very small `zNear` reduces the depth precision and causes flickering (z-fighting) on distant surfaces.
+
+## Orthographic projection
+
+Set `type` to `Rn.CameraType.Orthographic` for a projection without perspective, as in CAD views or 2D games.
+`xMag` and `yMag` are half the width and height of the visible area in world units.
+
+```typescript
+camera.type = Rn.CameraType.Orthographic;
+camera.xMag = 5;
+camera.yMag = 5;
+```
+
+## Which camera draws a render pass
+
+`processAuto()` uses the current camera. You can switch the current camera by its component SID:
+
+```typescript
+Rn.CameraComponent.setCurrent(engine, camera.componentSID);
+```
+
+When you build render passes yourself, set the camera of each render pass explicitly. A render pass without a camera uses the current camera.
+
+```typescript
+const renderPass = new Rn.RenderPass(engine);
+renderPass.cameraComponent = camera;
+renderPass.addEntities(entities);
+```
+
+This lets you draw the same scene from several cameras in one frame (for example, a main view and a mini map). See [Frame, Expression, RenderPass](/en/docs/core_concepts/frame_expression_renderpass/).
+
+## Camera controllers
+
+A camera controller moves the camera in response to mouse, touch and keyboard input.
+`Rn.createCameraControllerEntity` creates a camera entity that also has a `CameraControllerComponent`.
+Its default controller is the orbit controller.
+
+```typescript
+const cameraEntity = Rn.createCameraControllerEntity(engine, true);
+const camera = cameraEntity.getCamera();
+const controller = cameraEntity.getCameraController().controller;
+```
+
+The controller listens to the events of the canvas by default. To listen to another element, set `eventTargetDom` in [Rn.Config](/en/docs/getting_started/initialization/#rnconfig).
+
+### Orbit camera controller
+
+The orbit controller rotates the camera around its targets: drag to rotate, use the wheel to zoom, and drag with the middle button to pan. On touch devices, one finger rotates and two fingers zoom and pan.
+
+`setTarget` (or `setTargets` for several entities) frames the bounding box of the targets so that they fit in the view.
+
+```typescript
+controller.setTargets(entities);
+controller.rotX = 30;   // degrees around the vertical axis
+controller.rotY = -25;  // degrees of pitch: negative values look down from above
+controller.dolly = 0.85; // 1 is the farthest framing, smaller values come closer
+```
+
+You can set these properties from your own UI or animation as well. The dolly value is not linear: the distance changes slowly near 1 and quickly near 0.
+
+<iframe src="/examples/camera-controller/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Camera controller)"
+     loading="lazy"
+   ></iframe>
+
+### Walk-through camera controller
+
+The walk-through controller moves the camera like a first-person game. Switch the controller type to use it:
+
+```typescript
+const cameraController = cameraEntity.getCameraController();
+cameraController.type = Rn.CameraControllerType.WalkThrough;
+
+const walk = cameraController.controller;
+walk.horizontalSpeed = 0.5; // movement speed (default: 1)
+walk.verticalSpeed = 0.5;
+```
+
+| Input | Movement |
+|:--|:--|
+| W / ↑, S / ↓ | Forward, backward |
+| A / ←, D / → | Left, right |
+| Q / E | Backward / forward along the view direction |
+| R / F | Up, down |
+| Mouse drag | Look around |
+
+### Removing the event listeners
+
+When your page has its own input handling, or when the camera should only be moved by code, unregister the listeners of the controller. The properties such as `rotX` and `dolly` still work.
+
+```typescript
+controller.unregisterEventListeners();
+```
+
+## Next
+
+The scene needs light to show its materials. Continue with [Lights and IBL](/en/tutorials/scene/lighting/).
+
+</DocLayout>
