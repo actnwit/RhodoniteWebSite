@@ -1,0 +1,143 @@
+---
+title: 数学ライブラリ
+description: Rhodoniteのベクトル・行列・クォータニオンについて
+---
+
+import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## 概要
+
+Rhodoniteは3Dグラフィックス用の独自の数学クラスを持っています。
+
+| 分類 | Immutable（不変） | Mutable（可変） |
+|:--|:--|:--|
+| スカラー | `Scalar` | `MutableScalar` |
+| ベクトル | `Vector2`、`Vector3`、`Vector4` | `MutableVector2`、`MutableVector3`、`MutableVector4` |
+| 行列 | `Matrix22`、`Matrix33`、`Matrix44` | `MutableMatrix22`、`MutableMatrix33`、`MutableMatrix44` |
+| 回転 | `Quaternion` | `MutableQuaternion` |
+| 色 | `ColorRgb`、`ColorRgba` | `MutableColorRgb`、`MutableColorRgba` |
+
+いずれも要素を`Float32Array`に格納しています（`Vector3D`や`QuaternionD`などの`...D`版は`Float64Array`を使います）。
+角度は常に**ラジアン**です。度とラジアンの変換には`Rn.MathUtil.degreeToRadian()`と`Rn.MathUtil.radianToDegree()`を使います。
+
+## 値の作成
+
+これらのクラスは`new`ではなく、staticなファクトリメソッドで作成します。
+
+```typescript
+const position = Rn.Vector3.fromCopy3(1, 2, 3);
+const color = Rn.Vector4.fromCopy4(1, 0.5, 0, 1);
+const fromArray = Rn.Vector3.fromCopyArray3([1, 2, 3]);
+const zero = Rn.Vector3.zero();
+const one = Rn.Vector3.one();
+
+const roughness = Rn.Scalar.fromCopyNumber(0.5);
+
+const identity = Rn.Matrix44.identity();
+const rotation = Rn.Quaternion.fromAxisAngle(Rn.Vector3.fromCopy3(0, 1, 0), Math.PI / 2);
+```
+
+`fromCopy...`は与えた値をコピーします。要素は`.x`、`.y`、`.z`、`.w`（ベクトルとクォータニオン）、または`.at(row, column)`（行列）で読み出します。
+
+## ImmutableクラスとMutableクラス
+
+Immutableクラス（`Vector3`、`Matrix44`、`Quaternion`など）は作成後に変更できません。セッターを持たず、演算は新しいオブジェクトを返します。
+Mutableクラス（`MutableVector3`など）はImmutableクラスを継承し、自分自身を変更するメソッドを追加したものです。
+
+```typescript
+// Immutable: staticメソッドは新しいオブジェクトを返す
+const a = Rn.Vector3.fromCopy3(1, 0, 0);
+const b = Rn.Vector3.add(a, Rn.Vector3.fromCopy3(0, 2, 0)); // (1, 2, 0)。aは変わらない
+
+// Mutable: インスタンスメソッドはオブジェクト自身を変更する
+const v = Rn.MutableVector3.fromCopy3(1, 2, 3);
+v.multiply(2);    // vは(2, 4, 6)になる
+v.x = 10;         // セッターが使える
+```
+
+Mutableなベクトルはベクトルでもあるので、Immutableなベクトルを受け付けるところならどこにでも渡せます。値を保持するRhodoniteのAPI（`entity.localPosition = ...`など）はその値をコピーするので、後からベクトルを変更しても影響しません。
+
+基本的にはImmutableな値を使ってください。共有しても安全です。Mutableな値は、毎フレーム実行されるコードでの一時的な計算結果に使います。
+
+## よく使う演算
+
+### ベクトル
+
+```typescript
+const a = Rn.Vector3.fromCopy3(1, 0, 0);
+const b = Rn.Vector3.fromCopy3(0, 1, 0);
+
+Rn.Vector3.add(a, b);          // (1, 1, 0)
+Rn.Vector3.subtract(a, b);     // (1, -1, 0)
+Rn.Vector3.multiply(a, 3);     // (3, 0, 0)  スカラー倍
+Rn.Vector3.dot(a, b);          // 0
+Rn.Vector3.cross(a, b);        // (0, 0, 1)
+Rn.Vector3.normalize(Rn.Vector3.fromCopy3(3, 4, 0)); // (0.6, 0.8, 0)
+Rn.Vector3.lerp(a, b, 0.5);    // (0.5, 0.5, 0)
+a.length();                    // 1
+Rn.Vector3.lengthBtw(a, b);    // 2点間の距離
+```
+
+### クォータニオン
+
+クォータニオンは、オイラー角のようなジンバルロックを起こさずに回転を表し、滑らかに補間できます。
+
+```typescript
+const yAxis = Rn.Vector3.fromCopy3(0, 1, 0);
+const q1 = Rn.Quaternion.fromAxisAngle(yAxis, Rn.MathUtil.degreeToRadian(90));
+const q2 = Rn.Quaternion.fromAxisAngle(yAxis, Rn.MathUtil.degreeToRadian(180));
+
+const combined = Rn.Quaternion.multiply(q1, q2);  // q2を適用してからq1を適用
+const halfway = Rn.Quaternion.qlerp(q1, q2, 0.5); // 球面線形補間
+const euler = q1.toEulerAngles();                  // ラジアンのVector3
+const rotated = q1.transformVector3(Rn.Vector3.fromCopy3(1, 0, 0)); // ベクトルを回転
+```
+
+### 行列
+
+`Matrix44`は4x4行列で、WebGLやWebGPUと同じく**列優先（column-major）**で格納されています。
+
+```typescript
+const t = Rn.Matrix44.translate(Rn.Vector3.fromCopy3(1, 2, 3));
+const r = Rn.Matrix44.rotateY(Math.PI / 2);
+const s = Rn.Matrix44.scale(Rn.Vector3.fromCopy3(2, 2, 2));
+
+const trs = Rn.Matrix44.multiply(t, Rn.Matrix44.multiply(r, s)); // スケール → 回転 → 平行移動
+const inverse = Rn.Matrix44.invert(trs);
+const point = trs.multiplyVector3(Rn.Vector3.fromCopy3(0, 0, 0)); // (1, 2, 3)
+
+trs.getTranslate(); // Vector3
+trs.getScale();     // Vector3
+```
+
+16個の数値から作る場合は、`fromCopy16RowMajor`（紙に書くときの並び）か`fromCopy16ColumnMajor`（メモリ上の並び）で順序を明示してください。
+
+Entityのワールド行列は`entity.getSceneGraph().matrix`、ローカル行列は`entity.localMatrix`で取得できます。[TransformとSceneGraph](/ja/tutorials/basic/transform_and_scenegraph/)を参照してください。
+
+## レンダーループでのメモリ確保を避ける
+
+`Rn.Vector3.add`のようなstaticメソッドは、呼び出すたびに新しいオブジェクトを作成します。多数のオブジェクトに対して毎フレーム実行されるコードでは、これがガベージコレクタの負荷となり、カクつきの原因になることがあります。
+ほとんどの演算には、渡したMutableオブジェクトに結果を書き込む`...To`版があります。
+
+```typescript
+// 一度だけ作成
+const tmp = Rn.MutableVector3.zero();
+const offset = Rn.Vector3.fromCopy3(0, 0.01, 0);
+
+engine.startRenderLoop(() => {
+  // 毎フレーム再利用: 新しいオブジェクトを作らない
+  Rn.Vector3.addTo(entity.localPosition, offset, tmp);
+  entity.localPosition = tmp;
+  engine.processAuto();
+});
+```
+
+このような版の例: `Vector3.addTo`、`subtractTo`、`multiplyTo`、`crossTo`、`normalizeTo`、`Quaternion.multiplyTo`、`Quaternion.qlerpTo`、`Quaternion.fromAxisAngleTo`、`Matrix44.multiplyVector3To`。
+
+## APIリファレンス
+
+各クラスのメソッドの完全な一覧は[APIリファレンス](https://actnwit.github.io/RhodoniteTS/api/)を参照してください。
+
+</DocLayout>

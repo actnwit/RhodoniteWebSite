@@ -1,0 +1,90 @@
+---
+title: WebGPU
+description: RhodoniteのWebGPUバックエンドの使い方
+---
+
+import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## WebGPUを使う
+
+RhodoniteはWebGPUとWebGL2に同じAPIで対応しています。WebGPUを使うには、初期化時にレンダーバックエンドを変更します。
+
+```typescript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGPU,
+  canvas: document.getElementById('world') as HTMLCanvasElement,
+});
+```
+
+それ以外のコードは変わりません。Entity、マテリアル、glTF/VRMの読み込み、`ForwardRenderPipeline`、影、イメージベースドライティング、アニメーション、Effekseerは、どちらのバックエンドでも動作します。
+組み込みマテリアルはGLSL（WebGL2）とWGSL（WebGPU）の両方のシェーダーを持っており、シェーダーノードグラフも両方を生成します。
+
+## WebGL2へのフォールバック
+
+WebGPUは、すべてのブラウザ・すべてのデバイスで使えるわけではありません。WebGPUバックエンドでの`Rn.Engine.init`は、ブラウザにWebGPUが無い場合や、適切なGPUアダプタが無い場合に失敗します。
+先にWebGPUの有無を確認し、使えなければWebGL2にフォールバックしてください。
+
+```typescript
+async function isWebGpuAvailable(): Promise<boolean> {
+  if (!('gpu' in navigator)) return false;
+  const adapter = await navigator.gpu.requestAdapter();
+  return adapter != null;
+}
+
+const engine = await Rn.Engine.init({
+  backend: (await isWebGpuAvailable()) ? Rn.RenderBackend.WebGPU : Rn.RenderBackend.WebGL2,
+  canvas,
+});
+
+console.log(engine.renderBackend.str); // "WebGPU" または "WebGL2"
+```
+
+確認は`Engine.init`を呼ぶ前に行ってください。一度WebGPUコンテキストを取得したcanvasからはWebGL2コンテキストを取得できないので、初期化に失敗してからフォールバックするには新しいcanvasが必要になります。
+
+## バックエンドの違い
+
+| | WebGL2 | WebGPU |
+|:--|:--|:--|
+| シェーダー言語 | GLSL ES 3.0 | WGSL |
+| シェーダーパラメータ | 浮動小数点データテクスチャ | ストレージバッファ |
+| ライトクラスタ（Clustered Forward） | CPUで構築 | コンピュートシェーダーで構築 |
+| フラスタムカリング | CPU | GPU（コンピュートシェーダー）＋間接描画 |
+| スキニングとブレンドシェイプ | 頂点シェーダー | コンピュートシェーダー（1フレームに1回変形） |
+| 描画コールの発行 | マルチドロー（`WEBGL_multi_draw`） | キャッシュされたレンダーバンドル |
+
+これらの違いは内部的なものです。コードを変える必要はありませんが、WebGPUが大規模なシーンでよりスケールする理由はここにあります。[デモ](/ja/demos/)ページには、1000個のライトを使ったSponzaシーンがWebGPUで動いています。
+
+## WebGPU固有の設定
+
+以下の`Rn.Config`オプションはWebGPUバックエンドにだけ影響します（WebGL2では無視されます）。
+
+| プロパティ | デフォルト | 意味 |
+|:--|:--|:--|
+| `isGpuCullingEnabled` | true | ビューフラスタムに対するインスタンスのカリングをGPUで行う |
+| `isComputeSkinningEnabled` | true | スキンメッシュとモーフィングメッシュの変形をコンピュートシェーダーで行う（GPUカリングと併用） |
+| `isComputeSkinningWorkaroundEnabled` | true | ドライバに既知の問題があるGPUでコンピュートスキニングを無効にする |
+| `isDepthPrepassEnabled` | false | 不透明オブジェクトの深度プリパスを描画する。オーバードローの多いシーンで効果があります。 |
+| `cacheWebGpuRenderBundles` | true | レンダーバンドルをフレーム間でキャッシュする |
+
+```typescript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGPU,
+  canvas,
+  config: new Rn.Config({ isDepthPrepassEnabled: true }),
+});
+```
+
+その他のオプションは[初期化](/ja/docs/getting_started/initialization/#rnconfigによる設定)を参照してください。
+
+## バンドルサイズの削減
+
+デフォルトでは、バンドルに両方のバックエンドのシェーダーが含まれます。アプリケーションが片方のバックエンドしか使わない場合は、バンドラーでフラグを定義してもう片方を除外できます。`__RN_WEBGPU__: false`でWebGL2専用、`__RN_WEBGL__: false`でWebGPU専用のバンドルになります。[インストール](/ja/docs/getting_started/installation/)を参照してください。
+
+## デバッグ
+
+`Rn.Config`で`cgApiDebugConsoleOutput: true`を設定すると、WGSLのコンパイルエラーなど、WebGPUの詳細なエラーがコンソールに出力されます。
+WebGPU Inspector拡張機能などのWebGPU用ブラウザツールを使うと、Rhodoniteが作成したバッファ、テクスチャ、レンダーパスを確認できます。
+
+</DocLayout>

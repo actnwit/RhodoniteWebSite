@@ -29,6 +29,8 @@ const engine = await Rn.Engine.init({
 | WebGPU | Works with WebGPU. Shader parameters are passed to the GPU through storage buffers. |
 | None | Does not use any graphics API. Use this when you only need non-rendering features such as entities and components. |
 
+See [WebGPU](/en/docs/getting_started/webgpu/) for how to choose WebGPU with a fallback to WebGL2.
+
 > **Note:** `ProcessApproach` was renamed to `RenderBackend`, and the `Engine.init` option `approach` to `backend` in Rhodonite 0.28.0. The values (`WebGL2`, `WebGPU`, `None`) are unchanged.
 >
 > The former `Uniform` and `DataTexture` modes have been removed.

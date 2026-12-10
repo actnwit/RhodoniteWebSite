@@ -29,6 +29,8 @@ const engine = await Rn.Engine.init({
 | WebGPU | WebGPUで動作します。シェーダパラメータはストレージバッファ経由でGPUに渡されます。 |
 | None | グラフィックスAPIを使用しません。エンティティやコンポーネントなど、描画以外の機能だけを使う場合に指定します。 |
 
+WebGPUを使い、非対応環境ではWebGL2にフォールバックする方法は[WebGPU](/ja/docs/getting_started/webgpu/)を参照してください。
+
 > **注意:** `ProcessApproach`は`RenderBackend`に、`Engine.init`の`approach`オプションは`backend`に名称変更されました（Rhodonite 0.28.0）。値（`WebGL2`、`WebGPU`、`None`）は変わりません。
 >
 > 以前の`Uniform`および`DataTexture`モードは削除されました。
