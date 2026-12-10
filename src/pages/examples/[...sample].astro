@@ -3,8 +3,23 @@ import { Code } from 'astro:components';
 import fs from 'node:fs';
 import path from 'node:path';
 
+export function getStaticPaths() {
+  // Astro extracts getStaticPaths, so the list lives inside it.
+  return [
+    'initialization',
+    'hello-world',
+    'entity-component',
+    'gltf-import',
+    'gltf-entity',
+    'gltf-asset-loader',
+    'gltf-load-array',
+  ].map((sample) => ({ params: { sample } }));
+}
+
+const { sample } = Astro.params;
+
 // The code shown and the code that runs are the same file.
-const samplePath = path.join(process.cwd(), 'public/examples/initialization/main.js');
+const samplePath = path.join(process.cwd(), `public/examples/${sample}/main.js`);
 const source = fs.readFileSync(samplePath, 'utf8');
 ---
 
@@ -13,7 +28,7 @@ const source = fs.readFileSync(samplePath, 'utf8');
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Rhodonite — Initialization</title>
+    <title>Rhodonite — Live sample</title>
     <style is:global>
       :root {
         color-scheme: dark;
@@ -181,6 +196,6 @@ const source = fs.readFileSync(samplePath, 'utf8');
         </div>
       </section>
     </main>
-    <script type="module" src="/examples/initialization/main.js"></script>
+    <script type="module" src={`/examples/${sample}/main.js`}></script>
   </body>
 </html>

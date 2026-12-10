@@ -22,11 +22,10 @@ This expression can be passed directly to the `engine.process` method for drawin
 const expression = await Rn.GltfImporter.importFromUrl(engine, gltfUrl, loadOption);
 ```
 
-<iframe src="https://codesandbox.io/embed/yl3gf2?view=preview&module=%2Fsrc%2Findex.ts"
-     style="width:100%; height: 500px; border:0; border-radius: 4px; overflow:hidden;"
+<iframe src="/examples/gltf-import/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
      title="Rhodonite_example (loading glTF)"
-     allow="accelerometer; ambient-light-sensor; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; payment; usb; vr; xr-spatial-tracking"
-     sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
+     loading="lazy"
    ></iframe>
 
 ## Use Gltf2Importer
@@ -47,11 +46,10 @@ This is passed to ModelConverter to obtain the Entity of the root of the scene g
     expression.addRenderPasses([renderPass]);
 ```
 
-<iframe src="https://codesandbox.io/embed/3lcjc5?view=preview&module=%2Fsrc%2Findex.ts"
-     style="width:100%; height: 500px; border:0; border-radius: 4px; overflow:hidden;"
-     title="Rhodonite_example (loading glTF, RnM2 to Rn entity)"
-     allow="accelerometer; ambient-light-sensor; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; payment; usb; vr; xr-spatial-tracking"
-     sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
+<iframe src="/examples/gltf-entity/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Gltf2Importer + ModelConverter)"
+     loading="lazy"
    ></iframe>
 
 Usually, it is recommended to use GltfImporter, which automatically determines the type and outputs the final expression.
@@ -74,11 +72,10 @@ const expressions = [
 engine.process(expressions);
 ```
 
-<iframe src="https://codesandbox.io/embed/y3l2d9?view=preview&module=%2Fsrc%2Findex.ts"
-     style="width:100%; height: 500px; border:0; border-radius: 4px; overflow:hidden;"
-     title="Rhodonite_example (loading glTF) (forked)"
-     allow="accelerometer; ambient-light-sensor; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; payment; usb; vr; xr-spatial-tracking"
-     sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
+<iframe src="/examples/gltf-asset-loader/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (AssetLoader.load)"
+     loading="lazy"
    ></iframe>
 
 ### Using AssetLoader.loadArray
@@ -94,11 +91,10 @@ const expressions = await Rn.defaultAssetLoader.loadArray([
 engine.process(expressions);
 ```
 
-<iframe src="https://codesandbox.io/embed/yf7752?view=preview"
-     style="width:100%; height: 500px; border:0; border-radius: 4px; overflow:hidden;"
-     title="Rhodonite_example (loading glTF) (forked)"
-     allow="accelerometer; ambient-light-sensor; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; payment; usb; vr; xr-spatial-tracking"
-     sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts"
+<iframe src="/examples/gltf-load-array/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (AssetLoader.loadArray)"
+     loading="lazy"
    ></iframe>
 
 ## Sample for reference
