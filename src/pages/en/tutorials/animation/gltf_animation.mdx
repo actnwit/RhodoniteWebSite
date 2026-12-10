@@ -1,0 +1,121 @@
+---
+title: glTF Animation
+description: How to play, switch and blend glTF animations in Rhodonite
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+glTF files can contain animations: keyframes for the translation, rotation and scale of nodes (including the bones of a skinned mesh) and for the weights of blend shapes.
+When you load a glTF file, Rhodonite creates the animation data automatically. This tutorial shows how to play it, switch between animations, and blend them.
+
+The examples use [Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox), which has three animations: `Survey`, `Walk` and `Run`.
+
+## Components involved
+
+| Component | Attached to | Role |
+|:--|:--|:--|
+| `AnimationComponent` | Each animated node | Holds the keyframes of the node for every animation track, and applies them |
+| `AnimationStateComponent` | The root entity of the model | Controls the AnimationComponents of all its descendants at once: the active track, blending, looping |
+| `SkeletalComponent` | Skinned meshes | Deforms the mesh with the bones (set up by the importer, nothing to do) |
+
+An *animation track* corresponds to one glTF animation and is identified by its name.
+
+## Loading and playing
+
+Load the model as usual, then get the track names and choose one.
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, '/assets/Fox.glb', {
+  cameraComponent: camera,
+});
+const rootEntity = expression.renderPasses[0].sceneTopLevelGraphComponents[0].entity;
+
+// The names of all animation tracks in the engine
+const tracks = Rn.AnimationComponent.getAnimationList(engine); // ["Survey", "Walk", "Run"]
+
+const animationState = rootEntity.tryToGetAnimationState();
+animationState.setFirstActiveAnimationTrack('Walk');
+animationState.setIsLoop(true);
+
+Rn.AnimationComponent.setIsAnimating(engine, true);
+```
+
+## Advancing the time
+
+The animations are evaluated at the *global time* of the engine, in seconds. Advance it every frame:
+
+```typescript
+let time = 0;
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  Rn.AnimationComponent.setGlobalTime(engine, time);
+  engine.process([expression]);
+});
+```
+
+Because you set the time yourself, you have full control: pause by not advancing it, play in slow motion with a smaller step, or seek by setting any value.
+With `setIsLoop(true)`, a time beyond the end of a track wraps around. You can get the time range of each track by its name:
+
+```typescript
+const info = Rn.AnimationComponent.getAnimationInfo(engine).get('Run');
+console.log(info.minStartInputTime, info.maxEndInputTime); // 0, 1.158...
+```
+
+`Rn.AnimationComponent.setIsAnimating(engine, false)` stops all animations and leaves the models in their current pose.
+
+## Switching and cross-fading
+
+`setActiveAnimationTrack` switches to another track immediately. To switch smoothly, use `forceTransitionTo`, which cross-fades from the current track to the new one over the given duration in seconds:
+
+```typescript
+animationState.forceTransitionTo('Run', 0.6);
+
+// true while the transition is in progress
+console.log(animationState.isBlending);
+```
+
+## Blending two tracks
+
+You can also mix two tracks at a fixed ratio, for example to make a walk-to-run speed control.
+Set the first and second tracks and the blending ratio (0 = only the first track, 1 = only the second track).
+
+```typescript
+animationState.setActiveAnimationTrack('Walk');
+animationState.setSecondActiveAnimationTrack('Run');
+animationState.setAnimationBlendingRatio(0.5);
+```
+
+The *Fox Animation Blending* card on the [Demos](/en/demos/) page has a slider that changes this ratio.
+
+## Example
+
+The sample cycles through the three tracks of the fox, cross-fading to the next one every three seconds. Drag to look around.
+
+```typescript
+let trackIndex = 0;
+let nextSwitch = 3;
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  if (time > nextSwitch) {
+    trackIndex = (trackIndex + 1) % tracks.length;
+    animationState.forceTransitionTo(tracks[trackIndex], 0.6);
+    nextSwitch += 3;
+  }
+  Rn.AnimationComponent.setGlobalTime(engine, time);
+  engine.process([expression]);
+});
+```
+
+<iframe src="/examples/gltf-animation/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (glTF animation)"
+     loading="lazy"
+   ></iframe>
+
+## Next
+
+Humanoid avatars in the VRM format add facial expressions and secondary motion. Continue with [VRM](/en/tutorials/animation/vrm/).
+
+</DocLayout>

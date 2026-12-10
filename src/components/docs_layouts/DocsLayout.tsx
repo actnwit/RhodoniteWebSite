@@ -24,6 +24,7 @@ const docsTableOfContents: {
         { title: 'Overview', href: '/en/docs/getting_started/about_rhodonite/' },
         { title: 'Installation', href: '/en/docs/getting_started/installation/' },
         { title: 'Initialization', href: '/en/docs/getting_started/initialization/' },
+        { title: 'WebGPU', href: '/en/docs/getting_started/webgpu/' },
       ]
     },
     {
@@ -33,6 +34,8 @@ const docsTableOfContents: {
         { title: 'Mesh and Primitive', href: '/en/docs/core_concepts/geometry/' },
         { title: 'Frame, Expression, RenderPass', href: '/en/docs/core_concepts/frame_expression_renderpass/' },
         { title: 'AssetLoader', href: '/en/docs/core_concepts/asset_loader/' },
+        { title: 'Math Library', href: '/en/docs/core_concepts/math/' },
+        { title: 'Texture and Sampler', href: '/en/docs/core_concepts/texture/' },
       ]
     },
     {
@@ -57,6 +60,7 @@ const docsTableOfContents: {
         { title: 'RhodoniteTSについて', href: '/ja/docs/getting_started/about_rhodonite/' },
         { title: 'インストール', href: '/ja/docs/getting_started/installation/' },
         { title: '初期化', href: '/ja/docs/getting_started/initialization/' },
+        { title: 'WebGPU', href: '/ja/docs/getting_started/webgpu/' },
       ]
     },
     {
@@ -66,6 +70,8 @@ const docsTableOfContents: {
         { title: 'MeshとPrimitive', href: '/ja/docs/core_concepts/geometry/' },
         { title: 'FrameとExpressionとRenderPass', href: '/ja/docs/core_concepts/frame_expression_renderpass/' },
         { title: 'AssetLoader', href: '/ja/docs/core_concepts/asset_loader/' },
+        { title: '数学ライブラリ', href: '/ja/docs/core_concepts/math/' },
+        { title: 'TextureとSampler', href: '/ja/docs/core_concepts/texture/' },
       ]
     },
     {

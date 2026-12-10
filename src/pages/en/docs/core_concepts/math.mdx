@@ -1,0 +1,143 @@
+---
+title: Math Library
+description: About vectors, matrices and quaternions in Rhodonite
+---
+
+import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## Overview
+
+Rhodonite has its own math classes for 3D graphics.
+
+| Category | Immutable | Mutable |
+|:--|:--|:--|
+| Scalar | `Scalar` | `MutableScalar` |
+| Vectors | `Vector2`, `Vector3`, `Vector4` | `MutableVector2`, `MutableVector3`, `MutableVector4` |
+| Matrices | `Matrix22`, `Matrix33`, `Matrix44` | `MutableMatrix22`, `MutableMatrix33`, `MutableMatrix44` |
+| Rotation | `Quaternion` | `MutableQuaternion` |
+| Colors | `ColorRgb`, `ColorRgba` | `MutableColorRgb`, `MutableColorRgba` |
+
+All of them store their components in a `Float32Array` (the `...D` variants such as `Vector3D` and `QuaternionD` use a `Float64Array`).
+Angles are always in **radians**. `Rn.MathUtil.degreeToRadian()` and `Rn.MathUtil.radianToDegree()` convert between degrees and radians.
+
+## Creating values
+
+The classes are created with static factory methods, not with `new`.
+
+```typescript
+const position = Rn.Vector3.fromCopy3(1, 2, 3);
+const color = Rn.Vector4.fromCopy4(1, 0.5, 0, 1);
+const fromArray = Rn.Vector3.fromCopyArray3([1, 2, 3]);
+const zero = Rn.Vector3.zero();
+const one = Rn.Vector3.one();
+
+const roughness = Rn.Scalar.fromCopyNumber(0.5);
+
+const identity = Rn.Matrix44.identity();
+const rotation = Rn.Quaternion.fromAxisAngle(Rn.Vector3.fromCopy3(0, 1, 0), Math.PI / 2);
+```
+
+`fromCopy...` copies the given values. The components are read with `.x`, `.y`, `.z`, `.w` (vectors and quaternions) or `.at(row, column)` (matrices).
+
+## Immutable and mutable classes
+
+The immutable classes (`Vector3`, `Matrix44`, `Quaternion`, ...) cannot be changed after creation: they have no setters, and their operations return new objects.
+The mutable classes (`MutableVector3`, ...) inherit from the immutable ones and add methods that change the object itself.
+
+```typescript
+// Immutable: static methods return a new object
+const a = Rn.Vector3.fromCopy3(1, 0, 0);
+const b = Rn.Vector3.add(a, Rn.Vector3.fromCopy3(0, 2, 0)); // (1, 2, 0), a is unchanged
+
+// Mutable: instance methods change the object
+const v = Rn.MutableVector3.fromCopy3(1, 2, 3);
+v.multiply(2);    // v is now (2, 4, 6)
+v.x = 10;         // setters are available
+```
+
+Because a mutable vector is also a vector, you can pass it wherever an immutable one is accepted. Rhodonite APIs that store a value (such as `entity.localPosition = ...`) copy it, so changing your vector afterwards does not affect them.
+
+Use immutable values by default: they are safe to share. Use mutable values for temporary results in code that runs every frame.
+
+## Common operations
+
+### Vectors
+
+```typescript
+const a = Rn.Vector3.fromCopy3(1, 0, 0);
+const b = Rn.Vector3.fromCopy3(0, 1, 0);
+
+Rn.Vector3.add(a, b);          // (1, 1, 0)
+Rn.Vector3.subtract(a, b);     // (1, -1, 0)
+Rn.Vector3.multiply(a, 3);     // (3, 0, 0)  scalar multiplication
+Rn.Vector3.dot(a, b);          // 0
+Rn.Vector3.cross(a, b);        // (0, 0, 1)
+Rn.Vector3.normalize(Rn.Vector3.fromCopy3(3, 4, 0)); // (0.6, 0.8, 0)
+Rn.Vector3.lerp(a, b, 0.5);    // (0.5, 0.5, 0)
+a.length();                    // 1
+Rn.Vector3.lengthBtw(a, b);    // distance between two points
+```
+
+### Quaternions
+
+Quaternions represent rotations without the gimbal lock of Euler angles, and they interpolate smoothly.
+
+```typescript
+const yAxis = Rn.Vector3.fromCopy3(0, 1, 0);
+const q1 = Rn.Quaternion.fromAxisAngle(yAxis, Rn.MathUtil.degreeToRadian(90));
+const q2 = Rn.Quaternion.fromAxisAngle(yAxis, Rn.MathUtil.degreeToRadian(180));
+
+const combined = Rn.Quaternion.multiply(q1, q2);  // apply q2, then q1
+const halfway = Rn.Quaternion.qlerp(q1, q2, 0.5); // spherical interpolation
+const euler = q1.toEulerAngles();                  // Vector3 in radians
+const rotated = q1.transformVector3(Rn.Vector3.fromCopy3(1, 0, 0)); // rotate a vector
+```
+
+### Matrices
+
+`Matrix44` is a 4x4 matrix stored in **column-major** order, as in WebGL and WebGPU.
+
+```typescript
+const t = Rn.Matrix44.translate(Rn.Vector3.fromCopy3(1, 2, 3));
+const r = Rn.Matrix44.rotateY(Math.PI / 2);
+const s = Rn.Matrix44.scale(Rn.Vector3.fromCopy3(2, 2, 2));
+
+const trs = Rn.Matrix44.multiply(t, Rn.Matrix44.multiply(r, s)); // scale, then rotate, then translate
+const inverse = Rn.Matrix44.invert(trs);
+const point = trs.multiplyVector3(Rn.Vector3.fromCopy3(0, 0, 0)); // (1, 2, 3)
+
+trs.getTranslate(); // Vector3
+trs.getScale();     // Vector3
+```
+
+When you give 16 numbers, choose the order explicitly with `fromCopy16RowMajor` (written as you would on paper) or `fromCopy16ColumnMajor` (the memory order).
+
+The world matrix of an entity is available as `entity.getSceneGraph().matrix`, and its local matrix as `entity.localMatrix`. See [Transform and SceneGraph](/en/tutorials/basic/transform_and_scenegraph/).
+
+## Avoiding allocations in the render loop
+
+Each call of a static method such as `Rn.Vector3.add` creates a new object. In code that runs every frame for many objects, this creates work for the garbage collector and can cause stutters.
+Most operations have a `...To` variant that writes the result into a mutable object you provide:
+
+```typescript
+// Create once
+const tmp = Rn.MutableVector3.zero();
+const offset = Rn.Vector3.fromCopy3(0, 0.01, 0);
+
+engine.startRenderLoop(() => {
+  // Reuse every frame: no new objects
+  Rn.Vector3.addTo(entity.localPosition, offset, tmp);
+  entity.localPosition = tmp;
+  engine.processAuto();
+});
+```
+
+Examples of such variants: `Vector3.addTo`, `subtractTo`, `multiplyTo`, `crossTo`, `normalizeTo`, `Quaternion.multiplyTo`, `Quaternion.qlerpTo`, `Quaternion.fromAxisAngleTo`, `Matrix44.multiplyVector3To`.
+
+## API reference
+
+See the [API reference](https://actnwit.github.io/RhodoniteTS/api/) for the complete list of methods of each class.
+
+</DocLayout>

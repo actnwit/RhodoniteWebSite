@@ -1,0 +1,135 @@
+---
+title: TextureとSampler
+description: Rhodoniteのテクスチャ、キューブテクスチャ、サンプラーについて
+---
+
+import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## 概要
+
+Rhodoniteは、WebGL2のサンプラーオブジェクトやWebGPUと同様に、画像データとそのサンプリング方法を分けて扱います。
+
+| クラス | 役割 |
+|:--|:--|
+| `Rn.Texture` | GPU上の2D画像 |
+| `Rn.CubeTexture` | 立方体を構成する6枚の正方形画像。環境やイメージベースドライティングに使います |
+| `Rn.Sampler` | テクスチャの読み方: フィルタリングとラッピング |
+| `Rn.RenderTargetTexture` | レンダーパスの描画先となるテクスチャ（ポストエフェクトやシャドウマップで使用） |
+
+マテリアルは、テクスチャをサンプラーと組にして受け取ります。
+
+```typescript
+material.setTextureParameter('baseColorTexture', texture, sampler);
+```
+
+同じテクスチャを異なるサンプラーで使うことも、同じサンプラーを多数のテクスチャで使うこともできます。
+
+## 2Dテクスチャの読み込み
+
+`Rn.Texture.loadFromUrl`は、画像ファイル（PNG、JPEG、WebPなど、ブラウザの`Image`要素が対応する形式）を読み込んでGPUにアップロードします。ミップマップはデフォルトで生成されます。
+
+```typescript
+const texture = await Rn.Texture.loadFromUrl(engine, '/assets/brick.png');
+```
+
+| オプション | デフォルト | 意味 |
+|:--|:--|:--|
+| `generateMipmap` | true | ミップレベルを生成する（`*Mipmap*`系の縮小フィルタに必要） |
+| `internalFormat` | `Rn.TextureFormat.RGBA8` | テクスチャのGPU上のフォーマット |
+
+別オリジンの画像には、サーバー側でCORSヘッダが必要です。データURLも使えるので、生成した画像に便利です。
+
+```typescript
+const canvas = document.createElement('canvas');
+// ... canvasに描画 ...
+const texture = await Rn.Texture.loadFromUrl(engine, canvas.toDataURL());
+```
+
+glTFモデルが使うテクスチャはインポーターが読み込むので、自分で読み込む必要はありません。
+
+### 色空間
+
+カラーテクスチャ（ベースカラー、エミッシブ）はsRGBで格納され、データテクスチャ（法線、metallic-roughness、オクルージョン）はリニアです。
+組み込みマテリアルのシェーダーがカラーテクスチャをsRGBからリニアに変換するので、どれも同じ方法（RGBA8）で読み込んでください。
+
+## Sampler
+
+```typescript
+const sampler = new Rn.Sampler(engine, {
+  magFilter: Rn.TextureParameter.Linear,
+  minFilter: Rn.TextureParameter.LinearMipmapLinear,
+  wrapS: Rn.TextureParameter.Repeat,
+  wrapT: Rn.TextureParameter.Repeat,
+  anisotropy: true,
+});
+sampler.create();
+```
+
+サンプラーを使う前に、一度`create()`を呼んでください。
+
+| プロパティ | 値 |
+|:--|:--|
+| `magFilter` | `Nearest`、`Linear` |
+| `minFilter` | `Nearest`、`Linear`、`NearestMipmapNearest`、`LinearMipmapNearest`、`NearestMipmapLinear`、`LinearMipmapLinear` |
+| `wrapS`、`wrapT` | `Repeat`、`ClampToEdge`、`MirroredRepeat` |
+| `anisotropy` | `true`で異方性フィルタリングを有効にする（斜めから見たテクスチャがシャープになる） |
+
+`Nearest`はドット絵のような見た目になります。さまざまな距離から見られるテクスチャには、`LinearMipmapLinear`（トライリニアフィルタリング）が最も滑らかです。
+
+## キューブテクスチャ
+
+`Rn.CubeTexture.loadFromUrl`は、キューブマップの6面を（必要ならミップレベルも）読み込みます。主にイメージベースドライティングや環境背景に使います。
+
+```typescript
+const cubeTexture = await Rn.CubeTexture.loadFromUrl(engine, {
+  baseUrl: '/assets/ibl/specular/specular',
+  mipmapLevelNumber: 10,
+  isNamePosNeg: true,
+  hdriFormat: Rn.HdriFormat.RGB9_E5_PNG,
+});
+```
+
+各面・各ミップレベルのファイル名は`<baseUrl>_<face>_<mipLevel><拡張子>`です。
+
+- `face`は、`isNamePosNeg`がtrueなら`posx`、`negx`、`posy`、`negy`、`posz`、`negz`、falseなら`right`、`left`、`top`、`bottom`、`front`、`back`
+- 拡張子は`hdriFormat`で決まります
+
+| HdriFormat | 拡張子 | 内容 |
+|:--|:--|:--|
+| `LDR_SRGB` | `.jpg` | 8ビットのsRGB画像 |
+| `LDR_LINEAR` | `.jpg` | 8ビットのリニア画像 |
+| `HDR_LINEAR` | `.hdr` | Radiance HDR画像 |
+| `RGBE_PNG` | `.RGBE.PNG` | HDR値をRGBEとしてRGBA8のPNGに詰めたもの。iOSを含むすべてのデバイスで動作します。 |
+| `RGB9_E5_PNG` | `.RGB9_E5.PNG` | HDR値をRGB9_E5として詰めたもの。GPUがリニア空間でフィルタリングするので、滑らかな映り込みでバンディングが出ません。 |
+
+### IBL用のキューブマップ
+
+イメージベースドライティングには、同じ環境から作った、事前フィルタリング済みの2つのキューブマップが必要です。1レベルの*diffuse*（放射照度）マップと、ミップレベルがラフネスの増加に対応する*specular*マップです。
+specularマップが最小のミップレベルを省いて焼かれている場合は、省いたレベル数を`iblMipLevelSkip`に指定してください。
+
+使い方は[ライトとIBL](/ja/tutorials/scene/lighting/#イメージベースドライティング)を参照してください。
+
+## 圧縮テクスチャ
+
+GPU圧縮テクスチャは、GPUメモリの使用量が少なく、読み込みも高速です。Rhodoniteは以下に対応しています。
+
+- **KTX2**（Basis Universal ETC1S / UASTC、Zstandard超圧縮付き）。読み込み時に、GPUが対応する形式（ASTC、BC、ETC、PVRTCなど）にトランスコードされます
+- **Basis Universal**（`.basis`）ファイル
+
+glTFファイルでは、KTX2テクスチャ（`KHR_texture_basisu`）とWebPテクスチャ（`EXT_texture_webp`）をインポーターが認識します。
+
+KTX2のトランスコードにはBasisトランスコーダーが必要ですが、これはnpmパッケージには含まれていません。[RhodoniteTSリポジトリのvendorディレクトリ](https://github.com/actnwit/RhodoniteTS/tree/main/vendor)から`msc_basis_transcoder.js`と`msc_basis_transcoder.wasm`をサイトにコピーし、KTX2テクスチャを読み込む前にscriptタグでスクリプトを読み込んでください。Rhodoniteが呼び出す`MSC_TRANSCODER`関数が定義されます。
+
+## テクスチャの解放
+
+テクスチャはGPUメモリを占有します。不要になったら明示的に解放してください。
+
+```typescript
+texture.destroy();
+```
+
+到達不能になったテクスチャはガベージコレクション時に解放されますが、そのタイミングはJavaScriptエンジン次第なので、明示的な解放をおすすめします。`engine.destroy()`はエンジンのすべてのリソースを解放します。
+
+</DocLayout>

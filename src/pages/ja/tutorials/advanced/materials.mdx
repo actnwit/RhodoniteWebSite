@@ -15,6 +15,31 @@ Rhodoniteには多くのマテリアルクラスがあります。これらを�
 const material = Rn.MaterialHelper.createPbrUberMaterial(engine);
 ```
 
+### 主なマテリアル
+
+| ファクトリ | シェーディング | 主な用途 |
+|:--|:--|:--|
+| `createPbrUberMaterial` | 物理ベース（metallic-roughness、glTF 2.0） | ほとんどのコンテンツの標準。glTFのマテリアルもこれで作られます。 |
+| `createClassicUberMaterial` | Constant / Lambert / Blinn-Phong / Phong | 軽量な非PBRシェーディング |
+| `createFlatMaterial` | アンリット（ライティングなし） | UI的なオブジェクト、デバッグ表示 |
+| `createMatCapMaterial` | MatCap（球のテクスチャで陰影を付ける） | ライト無しで雰囲気のある見た目 |
+| `createMToon1Material` | MToon（VRM用トゥーンシェーディング） | VRMモデルでは自動で作成されます |
+| `createNodeBasedCustomMaterial` | 自作のシェーダーノードグラフ | GLSL/WGSLを書かずにカスタムシェーダー |
+
+ファクトリは、省略可能な第2引数で機能フラグを受け取ります。フラグはシェーダーのコンパイル時に機能をオン・オフするものなので、マテリアルの作成時に指定してください。
+
+```typescript
+const material = Rn.MaterialHelper.createPbrUberMaterial(engine, {
+  isLighting: true, // デフォルト: PBRはtrue、Classicはfalse
+  isShadow: true,   // 影を受ける（デフォルト: false）
+  isSkinning: true, // スケルタルアニメーション（デフォルト: true）
+  isMorphing: true, // ブレンドシェイプ（デフォルト: true）
+});
+```
+
+`createPbrUberMaterial`には、`isClearcoat`、`isTransmission`、`isVolume`、`isSheen`、`isSpecular`、`isIridescence`、`isAnisotropy`、`isDispersion`など、glTFのPBR拡張用のフラグもあります。
+シェーダーを小さく保つためにデフォルトではオフになっています。glTFインポーターは、モデルが拡張を使っている場合に自動でオンにします。
+
 ### ツリーシェイキングのためのマテリアルファクトリのimport
 
 `MaterialHelper`はすべてのマテリアルファクトリを参照するため、これを使うとすべてのマテリアルがバンドルに含まれます。使用しないマテリアルをバンドラーに除外させるには、ファクトリ関数を直接importしてください。
@@ -35,6 +60,38 @@ const material = createPbrUberMaterial(engine);
 material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(1, 1, 1, 1));
 ```
 
+数値1つの場合は`Rn.Scalar`を、ベクトルの場合は`Rn.Vector2/3/4`を渡します。
+
+```typescript
+material.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(1.0));
+material.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.3));
+```
+
+主なパラメータは以下の通りです。名前はglTFのマテリアルプロパティに準じています。
+
+| マテリアル | パラメータ | 型 | 意味 |
+|:--|:--|:--|:--|
+| PbrUber | `baseColorFactor` | Vector4 | ベースカラー（RGBA、リニア） |
+| PbrUber | `metallicFactor` | Scalar | 0 = 非金属、1 = 金属 |
+| PbrUber | `roughnessFactor` | Scalar | 0 = 鏡面のように滑らか、1 = 粗い |
+| PbrUber | `emissiveFactor` | Vector3 | 発光色 |
+| PbrUber | `normalScale`、`occlusionStrength` | Scalar | 法線テクスチャ／オクルージョンテクスチャの強さ |
+| Classic、Flat | `diffuseColorFactor` | Vector4 | 拡散色（RGBA） |
+| Classic | `shadingModel` | Scalar | `Rn.ShadingModel.Constant / Lambert / BlinnPhong / Phong` の `.index`（デフォルト: Constant） |
+| Classic | `shininess` | Scalar | スペキュラハイライトの鋭さ |
+| 全マテリアル | `alphaCutoff` | Scalar | `AlphaMode.Mask`のしきい値 |
+
+Classicマテリアルは、デフォルトではConstantシェーディング（ライティングなし）です。ライティングするには、`isLighting: true`で作成し、シェーディングモデルを選んでください。
+
+```typescript
+const classic = Rn.MaterialHelper.createClassicUberMaterial(engine, { isLighting: true });
+classic.setParameter("diffuseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.9, 0.5, 1));
+classic.setParameter("shadingModel", Rn.Scalar.fromCopyNumber(Rn.ShadingModel.BlinnPhong.index));
+classic.setParameter("shininess", Rn.Scalar.fromCopyNumber(60));
+```
+
+### テクスチャ
+
 テクスチャをシェーダーに渡す場合は、以下のようにします。
 
 ```typescript
@@ -49,6 +106,26 @@ const rnSampler = new Rn.Sampler(engine, {
 rnSampler.create();
 
 material.setTextureParameter("baseColorTexture", rnTexture, rnSampler);
+```
+
+PBRマテリアルのテクスチャパラメータ名は`baseColorTexture`、`metallicRoughnessTexture`、`normalTexture`、`occlusionTexture`、`emissiveTexture`です。
+`occlusionTexture`と`emissiveTexture`は、それぞれ`isOcclusion: true`、`isEmissive: true`で作成したマテリアルでのみサンプリングされます。
+ClassicとFlatマテリアルは`diffuseColorTexture`を使います。
+テクスチャの読み込みの詳細は[TextureとSampler](/ja/docs/core_concepts/texture/)を参照してください。
+
+## 半透明
+
+マテリアルの`alphaMode`で、アルファ値の扱いを指定します。
+
+| AlphaMode | 挙動 |
+|:--|:--|
+| `Rn.AlphaMode.Opaque` | アルファを無視します（デフォルト） |
+| `Rn.AlphaMode.Mask` | アルファが`alphaCutoff`未満のピクセルを破棄します（葉などの切り抜き） |
+| `Rn.AlphaMode.Blend` | アルファブレンディング（ガラス、フェードなど）。不透明オブジェクトの後に描画されます。 |
+
+```typescript
+material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.8, 1.0, 0.4));
+material.alphaMode = Rn.AlphaMode.Blend;
 ```
 
 ## Materialの適用
@@ -73,6 +150,39 @@ const sphere = Rn.MeshHelper.createSphere(engine, {
     heightSegments: 10,
     material: material
   })
+```
+
+1つのMaterialは複数のPrimitiveで共有できます。パラメータを変更すると、共有しているすべてのPrimitiveに反映されます。
+
+## 例
+
+次のサンプルは、同じ球を6種類のマテリアルで描画します: 粗いPBR、金属のPBR、テクスチャ付きPBR、アルファブレンドのPBR、Blinn-PhongのClassic、Flat。
+チェッカーテクスチャは2D canvasで生成し、データURLとして`Texture.loadFromUrl`で読み込んでいます。
+
+<iframe src="/examples/materials/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Materials)"
+     loading="lazy"
+   ></iframe>
+
+金属の球は暗く見えます。金属は拡散色を持たず周囲を映すだけですが、このシーンにはライト1つ以外に映すものがないためです。
+イメージベースドライティングを使うと、金属に映り込むものができます。[ライトとIBL](/ja/tutorials/scene/lighting/)を参照してください。
+
+## MaterialとForwardRenderPipeline
+
+`ForwardRenderPipeline`はリニアなHDRバッファに描画し、最後にトーンマッピングとガンマ補正を行います。
+自分で作成したMaterialはデフォルトで出力をsRGBにエンコードするので、パイプラインで描画する場合はこれをオフにしてください。
+
+```typescript
+material.setParameter("makeOutputSrgb", Rn.Scalar.fromCopyNumber(0));
+```
+
+glTFインポーターが作成するMaterialの場合は、インポート時にオプションを渡します。
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, url, {
+  defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
+});
 ```
 
 </DocLayout>

@@ -22,12 +22,46 @@ const cubeTransformComponent = cubeEntity.getTransform();
 ## Transform component
 
 The transform component allows you to manipulate translation, scale, and rotation in local coordinates for that Entity.
+"Local" means relative to the parent entity (or to the world origin when there is no parent).
 
 ```typescript
 const cubeTransformComponent = cubeEntity.getTransform();
 cubeTransformComponent.localPosition = Rn.Vector3.fromCopy3(0, 3, 0);
-cubeTransformComponent.localEulerAngles = Rn.Vector3.fromCopy3(Math.PI / 2, 0, 0);
+cubeTransformComponent.localEulerAngles = Rn.Vector3.fromCopy3(Math.PI / 2, 0, 0); // radians
 cubeTransformComponent.localScale = Rn.Vector3.fromCopy3(2, 2, 2);
+```
+
+The final local matrix is composed in the order scale → rotation → translation.
+
+### Euler angles and quaternions
+
+`localEulerAngles` takes the rotation angles around the X, Y and Z axes in **radians**. Use `Rn.MathUtil.degreeToRadian()` if you think in degrees.
+
+The same rotation can also be set as a quaternion with `localRotation`. The two properties are kept in sync, so you can set one and read the other.
+Quaternions are convenient for rotating around an arbitrary axis or interpolating between two orientations.
+
+```typescript
+// 90 degrees around the axis (1, 1, 0)
+const axis = Rn.Vector3.normalize(Rn.Vector3.fromCopy3(1, 1, 0));
+cubeEntity.localRotation = Rn.Quaternion.fromAxisAngle(axis, Rn.MathUtil.degreeToRadian(90));
+
+// Halfway between two orientations
+cubeEntity.localRotation = Rn.Quaternion.qlerp(rotationA, rotationB, 0.5);
+```
+
+See [Math Library](/en/docs/core_concepts/math/) for more on vectors and quaternions.
+
+### Values are copied
+
+Transform properties are copied in both directions. Setting a vector stores a copy of it, and reading a property returns a copy (typed as the read-only `IVector3`).
+Changing either vector afterwards does not move the entity, so to change a transform, always assign a new value:
+
+```typescript
+const scale = Rn.MutableVector3.fromCopy3(1, 1, 1);
+cubeEntity.localScale = scale;
+scale.multiply(2); // ❌ The cube does not change: localScale holds a copy
+
+cubeEntity.localScale = Rn.Vector3.fromCopy3(2, 2, 2); // ✅ Assign a new value
 ```
 
 ## SceneGraph component
@@ -41,13 +75,73 @@ const groupSceneGraphComponent = groupEntity.getSceneGraph();
 groupSceneGraphComponent.addChild(cubeEntity.getSceneGraph());
 ```
 
-It can also manipulate translations and rotations in world space.
+A child follows the transform of its parent. If the parent moves or rotates, all its descendants move with it.
+To detach a child, call `removeChild`. You can walk the hierarchy with `parent` and `children`.
+
+```typescript
+groupSceneGraphComponent.removeChild(cubeEntity.getSceneGraph());
+
+const parent = cubeEntity.getSceneGraph().parent; // SceneGraphComponent | undefined
+const children = groupEntity.getSceneGraph().children; // SceneGraphComponent[]
+```
+
+`Rn.createGroupEntity` creates an entity with only Transform and SceneGraph components. It has no shape and is useful as a pivot or a container.
+
+### World coordinates
+
+The SceneGraph component also exposes the transform in world space (the result of combining all the parents).
+
+```typescript
+const sceneGraph = cubeEntity.getSceneGraph();
+const worldPosition = sceneGraph.worldPosition; // position in world space
+const worldMatrix = sceneGraph.matrix;          // world matrix
+```
+
+You can also set the world position and rotation directly. Rhodonite computes the local values that produce them under the current parent.
 
 ```typescript
 const groupEntity = Rn.createGroupEntity(engine);
 groupEntity.position = Rn.Vector3.fromCopy3(0, 3, 0);
 groupEntity.eulerAngles = Rn.Vector3.fromCopy3(Math.PI / 2, 0, 0);
 ```
+
+## Example: a sun, an earth and a moon
+
+The following sample builds a small solar system.
+The earth is a child of an empty "orbit" group entity that is a child of the sun, and the moon orbits the earth in the same way.
+Each frame, only the local rotations of the orbit groups change. The world positions of the earth and the moon follow from the hierarchy.
+
+```typescript
+const sun = createColoredSphere(1.0, 1.0, 0.6, 0.1);
+
+const earthOrbit = Rn.createGroupEntity(engine);
+sun.addChild(earthOrbit.getSceneGraph());
+
+const earth = createColoredSphere(0.4, 0.2, 0.5, 1.0);
+earth.localPosition = Rn.Vector3.fromCopy3(3.5, 0, 0); // relative to earthOrbit
+earthOrbit.addChild(earth.getSceneGraph());
+
+const moonOrbit = Rn.createGroupEntity(engine);
+earth.addChild(moonOrbit.getSceneGraph());
+
+const moon = createColoredSphere(0.15, 0.8, 0.8, 0.8);
+moon.localPosition = Rn.Vector3.fromCopy3(0.9, 0, 0); // relative to moonOrbit
+moonOrbit.addChild(moon.getSceneGraph());
+
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  earthOrbit.localEulerAngles = Rn.Vector3.fromCopy3(0, time * 0.6, 0);
+  earth.localEulerAngles = Rn.Vector3.fromCopy3(0, time * 2.0, 0);
+  moonOrbit.localEulerAngles = Rn.Vector3.fromCopy3(0, time * 3.0, 0);
+  engine.processAuto();
+});
+```
+
+<iframe src="/examples/transform-scenegraph/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Transform and SceneGraph)"
+     loading="lazy"
+   ></iframe>
 
 ## Shortcut methods for Transform and SceneGraph components
 
@@ -66,9 +160,19 @@ const groupEntity = Rn.createGroupEntity(engine);
 groupEntity.addChild(cubeEntity.getSceneGraph());
 ```
 
+| Shortcut on Entity | Space | Component |
+|:--|:--|:--|
+| `localPosition`, `localEulerAngles`, `localRotation`, `localScale`, `localMatrix` | Local | Transform |
+| `position`, `eulerAngles`, `rotation`, `scale`, `matrix` | World | SceneGraph |
+| `addChild()`, `removeChild()`, `parent`, `children` | — | SceneGraph |
+
 You can learn about each of the shortcut methods provided in the following file
 
 https://github.com/actnwit/RhodoniteTS/blob/main/src/foundation/components/Transform/ITransformEntity.ts
 https://github.com/actnwit/RhodoniteTS/blob/main/src/foundation/components/SceneGraph/ISceneGraphEntity.ts
+
+## Next
+
+Next, learn how to control the viewpoint in [Camera](/en/tutorials/scene/camera/).
 
 </DocLayout>

@@ -26,6 +26,21 @@ const tutorialsTableOfContents: {
       ]
     },
     {
+      title: 'Scene (Camera, Light, Shadow)',
+      items: [
+        { title: 'Camera', href: '/en/tutorials/scene/camera/' },
+        { title: 'Lights and IBL', href: '/en/tutorials/scene/lighting/' },
+        { title: 'Shadows', href: '/en/tutorials/scene/shadow/' },
+      ]
+    },
+    {
+      title: 'Animation',
+      items: [
+        { title: 'glTF Animation', href: '/en/tutorials/animation/gltf_animation/' },
+        { title: 'VRM', href: '/en/tutorials/animation/vrm/' },
+      ]
+    },
+    {
       title: 'Advanced Tutorials',
       items: [
         { title: 'Displaying glTF', href: '/en/tutorials/advanced/display_gltf/' },
@@ -46,6 +61,21 @@ const tutorialsTableOfContents: {
       items: [
         { title: 'ジオメトリの表示', href: '/ja/tutorials/basic/display_geometries/' },
         { title: 'TransformとSceneGraph', href: '/ja/tutorials/basic/transform_and_scenegraph/' },
+      ]
+    },
+    {
+      title: 'シーン構築',
+      items: [
+        { title: 'カメラ', href: '/ja/tutorials/scene/camera/' },
+        { title: 'ライトとIBL', href: '/ja/tutorials/scene/lighting/' },
+        { title: '影', href: '/ja/tutorials/scene/shadow/' },
+      ]
+    },
+    {
+      title: 'アニメーション',
+      items: [
+        { title: 'glTFアニメーション', href: '/ja/tutorials/animation/gltf_animation/' },
+        { title: 'VRM', href: '/ja/tutorials/animation/vrm/' },
       ]
     },
     {

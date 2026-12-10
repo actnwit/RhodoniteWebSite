@@ -1,0 +1,189 @@
+---
+title: ライトとIBL
+description: Rhodoniteでパンクチュアルライトとイメージベースドライティングによりシーンを照らす方法
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+Rhodoniteでは、2つの方法でシーンを照らします。
+
+- **パンクチュアルライト**（ディレクショナル・ポイント・スポットライト）: シーンに配置するライトEntity
+- **イメージベースドライティング（IBL）**: 環境画像からあらゆる方向に届く光
+
+PBRマテリアルのようなライティングされるマテリアルには、少なくともどちらか一方が必要です。光が無いと真っ黒に見えます。
+
+## ライトEntity
+
+ライトは`LightComponent`を持つEntityです。`Rn.createLightEntity`で作成し、`getLight()`でプロパティを設定します。
+
+```typescript
+const lightEntity = Rn.createLightEntity(engine);
+const light = lightEntity.getLight();
+light.type = Rn.LightType.Directional;
+light.intensity = 2.0;
+light.color = Rn.Vector3.fromCopy3(1.0, 0.95, 0.85);
+```
+
+| プロパティ | デフォルト | 意味 |
+|:--|:--|:--|
+| `type` | `Point` | `Rn.LightType.Directional`、`Point`、`Spot`、`Ambient` |
+| `color` | (1, 1, 1) | リニアRGBの色 |
+| `intensity` | 1 | 明るさ |
+| `range` | -1（無制限） | ポイント／スポットライトが面に影響しなくなる距離 |
+| `innerConeAngle` | 0 | スポットライト: 減衰が始まる角度（ラジアン） |
+| `outerConeAngle` | π/4 | スポットライト: 光がゼロになる角度（ラジアン） |
+| `enable` | true | ライトのオン・オフ |
+| `castShadow` | false | 影を落とすかどうか。[影](/ja/tutorials/scene/shadow/)を参照してください。 |
+
+ライトの位置と向きは、そのEntityのTransformで決まります。カメラが-Z方向を向くのと同じように、ライトはローカルの **-Z軸** 方向を照らします。
+
+## ライトの種類
+
+### ディレクショナルライト
+
+ディレクショナルライトは、太陽のような遠くの光源を表します。向きだけが意味を持ち、位置は無視され、距離による減衰もありません。
+
+```typescript
+const sun = Rn.createLightEntity(engine);
+sun.getLight().type = Rn.LightType.Directional;
+sun.localEulerAngles = Rn.Vector3.fromCopy3(-1.0, 0.4, 0); // 下に傾けてから回す
+```
+
+### ポイントライト
+
+ポイントライトは、その位置からあらゆる方向を照らします。光は距離とともに減衰します。
+`range`を設定すると、届く距離を制限できます。rangeを持つライトは遠くのピクセルではスキップできるので、ライトの多いシーンでも描画コストを低く抑えられます。
+
+```typescript
+const point = Rn.createLightEntity(engine);
+point.getLight().type = Rn.LightType.Point;
+point.getLight().intensity = 6;
+point.getLight().range = 6;
+point.localPosition = Rn.Vector3.fromCopy3(0, 1.2, 2);
+```
+
+### スポットライト
+
+スポットライトは、その位置から-Z軸方向へ円錐状に照らします。`innerConeAngle`の内側では最大の強さで、`outerConeAngle`でゼロまで減衰します。
+
+```typescript
+const spot = Rn.createLightEntity(engine);
+spot.getLight().type = Rn.LightType.Spot;
+spot.getLight().intensity = 25;
+spot.getLight().range = 10;
+spot.getLight().innerConeAngle = 0.15;
+spot.getLight().outerConeAngle = 0.35;
+spot.localPosition = Rn.Vector3.fromCopy3(0, 4, 0);
+spot.localEulerAngles = Rn.Vector3.fromCopy3(-Math.PI / 2, 0, 0); // 真下に向ける
+```
+
+### レンダーパスへのライトの追加
+
+`engine.processAuto()`はライトを含むすべてのEntityを使います。
+レンダーパスを自分で組み立てる場合は、照らしたいオブジェクトと一緒にライトEntityもレンダーパスに追加してください。
+
+```typescript
+renderPass.addEntities([...meshEntities, sun, point, spot]);
+```
+
+### 多数のライト
+
+RhodoniteはClustered Forwardレンダリングを使っているので、各ピクセルはrangeが届くライトだけを評価します。数百個のポイント／スポットライトを持つシーンも可能です（[デモ](/ja/demos/)ページのSponzaデモでは1000個使っています）。
+シェーディングされるライトの数は、`Rn.Config`の`maxLightListLength`（デフォルト1024）で制限されます。[初期化](/ja/docs/getting_started/initialization/#clustered-forwardレンダリング)を参照してください。
+
+## イメージベースドライティング
+
+イメージベースドライティング（IBL）は、HDR画像に撮影された環境でシーンを照らします。あらゆる方向からの柔らかい光が得られ、何より、光沢のある面や金属の面に映り込むものができます。
+ディレクショナルライトだけで照らした金属の球は、ほとんど黒く見えます。金属は拡散色を持たないためです。
+
+Rhodoniteは、事前フィルタリングされた2つのキューブマップを使います。
+
+- **Diffuse**（放射照度）マップ: 粗い面にあらゆる方向から届く、ぼかされた光
+- **Specular**マップ: 映り込み。ラフネスごとに1つのミップレベルを持ちます
+
+### キューブマップの読み込み
+
+`Rn.CubeTexture.loadFromUrl`は、キューブマップの6面（とミップレベル）を読み込みます。ファイル名は`baseUrl`から次のように作られます。
+
+```
+<baseUrl>_<face>_<mipLevel><拡張子>
+  face:   posx, negx, posy, negy, posz, negz   （isNamePosNegがtrueの場合）
+          right, left, top, bottom, front, back （isNamePosNegがfalseの場合）
+  拡張子: hdriFormatで決まります
+```
+
+| HdriFormat | 拡張子 | 内容 |
+|:--|:--|:--|
+| `LDR_SRGB` / `LDR_LINEAR` | `.jpg` | 8ビット画像 |
+| `HDR_LINEAR` | `.hdr` | Radiance HDR画像 |
+| `RGBE_PNG` | `.RGBE.PNG` | HDRをRGBA8のPNGに詰めたもの（どのデバイスでも動作） |
+| `RGB9_E5_PNG` | `.RGB9_E5.PNG` | HDRをRGB9_E5としてPNGに詰めたもの（GPUで滑らかにフィルタリングされる） |
+
+```typescript
+const IBL_BASE = '/demos/assets/ibl/wooden_lounge';
+const [diffuse, specular] = await Promise.all([
+  Rn.CubeTexture.loadFromUrl(engine, {
+    baseUrl: `${IBL_BASE}/diffuse-512/diffuse`, // diffuse_posx_0.RGBE.PNG, ...
+    mipmapLevelNumber: 1,
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.RGBE_PNG,
+  }),
+  Rn.CubeTexture.loadFromUrl(engine, {
+    baseUrl: `${IBL_BASE}/specular/specular`, // specular_posx_0.RGB9_E5.PNG, ...
+    mipmapLevelNumber: 10,
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.RGB9_E5_PNG,
+    iblMipLevelSkip: 4, // このマップは最小の4レベルを省いて焼かれている
+  }),
+]);
+```
+
+### キューブマップの設定
+
+`ForwardRenderPipeline`を使う場合（推奨）は、シーン全体に対して一度だけキューブマップを設定します。
+
+```typescript
+const pipeline = new Rn.ForwardRenderPipeline(engine);
+await pipeline.setup(canvas.width, canvas.height, { isShadow: false, isBloom: false });
+pipeline.setExpressions([expression]);
+pipeline.setIBLTextures(diffuse, specular);
+pipeline.setDiffuseIBLContribution(0.3);  // 0〜1
+pipeline.setSpecularIBLContribution(0.6); // 0〜1
+
+pipeline.startRenderLoop((frame) => {
+  engine.process(frame);
+});
+```
+
+`ForwardRenderPipeline`はHDRバッファに描画し、最後にトーンマッピングとガンマ補正を行うので、自分で作成したマテリアルでは`makeOutputSrgb`を0にしてください。
+
+```typescript
+material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0));
+```
+
+パイプラインを使わない場合は、各EntityのMeshRendererComponentにキューブマップを設定します。
+
+```typescript
+for (const entity of meshEntities) {
+  entity.getMeshRenderer().setIBLCubeMap(diffuse, specular);
+}
+```
+
+## 例
+
+以下のサンプルでは、控えめなディレクショナルライト、球のまわりを回る青いポイントライト、右の球の上にあるピンクのスポットライト、そしてIBLを組み合わせています。
+3つの球は、左の粗いプラスチックから右の磨かれた金属へと変化します。ドラッグで見回せます。
+
+<iframe src="/examples/lighting-ibl/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Lights and IBL)"
+     loading="lazy"
+   ></iframe>
+
+## 次へ
+
+ライトは影を落とすこともできます。[影](/ja/tutorials/scene/shadow/)に進みましょう。
+
+</DocLayout>

@@ -1,0 +1,128 @@
+---
+title: Shadows
+description: How to render shadows in Rhodonite
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+Rhodonite renders shadows with shadow maps: the scene is first drawn from the light into a depth texture, and then each pixel checks that texture to know whether it is hidden from the light.
+Directional, spot and point lights can cast shadows.
+
+The easiest way is to let `ForwardRenderPipeline` do it. Four things are needed:
+
+1. A light created with `createLightWithCameraEntity`, with `castShadow = true`
+2. Materials created with `isShadow: true` on the objects that receive shadows
+3. `isShadow: true` in `ForwardRenderPipeline.setup`
+4. A `maxLightNumber` in `Rn.Config` large enough for the number of shadow-casting lights
+
+## 1. A shadow-casting light
+
+A light needs a camera to render its shadow map. `Rn.createLightWithCameraEntity` creates a light entity that also has a CameraComponent, which follows the light automatically.
+
+```typescript
+const sun = Rn.createLightWithCameraEntity(engine);
+const light = sun.getLight();
+light.type = Rn.LightType.Directional;
+light.intensity = 1.2;
+light.castShadow = true;
+sun.localEulerAngles = Rn.Vector3.fromCopy3(-0.9, 0.6, 0);
+```
+
+## 2. Materials that receive shadows
+
+The shadow lookup is a shader feature, so enable it when you create the material:
+
+```typescript
+const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isShadow: true });
+material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0)); // for ForwardRenderPipeline
+```
+
+Every mesh in the render pass casts shadows. `isShadow` only decides whether a surface *receives* them.
+For models loaded from glTF, the importer creates the materials. Pass `shadow: true` to the importer:
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, url, {
+  shadow: true,
+  defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }], // for ForwardRenderPipeline
+});
+```
+
+## 3. Enabling shadows in ForwardRenderPipeline
+
+```typescript
+const pipeline = new Rn.ForwardRenderPipeline(engine);
+await pipeline.setup(canvas.width, canvas.height, {
+  isShadow: true,
+  shadowMapSize: 1024, // resolution of the shadow map (default: 1024)
+});
+pipeline.setExpressions([expression]);
+
+pipeline.startRenderLoop((frame) => {
+  engine.process(frame);
+});
+```
+
+The pipeline renders the shadow maps of all shadow-casting lights before the scene, every frame. Moving objects and lights update their shadows automatically.
+
+## 4. The number of shadow-casting lights
+
+`maxLightNumber` of `Rn.Config` is the number of lights that can cast shadows at the same time (6 by default).
+Each slot allocates shadow map memory up front, so set it to the number you actually use:
+
+```typescript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGL2,
+  canvas,
+  config: new Rn.Config({ maxLightNumber: 1 }),
+});
+```
+
+This does not limit the number of lights in the scene. Lights without `castShadow` do not use a slot.
+
+## Example
+
+<iframe src="/examples/shadow/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Shadow)"
+     loading="lazy"
+   ></iframe>
+
+## Tuning a directional light shadow
+
+A directional light has no position, so its shadow camera is an orthographic camera that covers a fixed area around the scene.
+
+| LightComponent property | Default | Meaning |
+|:--|:--|:--|
+| `shadowAreaSizeForDirectionalLight` | 10 | Half the size of the area covered by the shadow map, in world units |
+| `shadowZNearForDirectionalLight` | 0.1 | The near plane of the shadow camera |
+| `shadowCameraOffsetForDirectionalLight` | (0, 0, 0) | Moves the covered area from the scene center |
+
+Make the area just large enough for your scene. A larger area spreads the same number of shadow map pixels over more space and makes the shadow edges blocky; a higher `shadowMapSize` sharpens them at the cost of memory.
+
+```typescript
+light.shadowAreaSizeForDirectionalLight = 6;
+```
+
+For a point light, `pointLightShadowFarPlane` sets the far plane of its shadow map. The default (-1) fits it to the range of the light or to the farthest shadow receiver.
+
+## Shadows without ForwardRenderPipeline
+
+When you manage the render passes yourself, use `Rn.ShadowSystem` directly. It creates the shadow map expressions for the given entities, which you process before the scene.
+
+```typescript
+const shadowSystem = new Rn.ShadowSystem(engine, 1024);
+const shadowExpressions = shadowSystem.getExpressions(entities);
+
+engine.startRenderLoop(() => {
+  shadowSystem.setDepthBiasPV(entities);
+  engine.process([...shadowExpressions, expression]);
+});
+```
+
+## Next
+
+Continue with [glTF Animation](/en/tutorials/animation/gltf_animation/) to make the scene move.
+
+</DocLayout>

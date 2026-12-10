@@ -1,0 +1,113 @@
+---
+title: VRM
+description: How to load VRM avatars, play VRMA animations and control facial expressions in Rhodonite
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+[VRM](https://vrm.dev/en/) is a glTF-based file format for humanoid avatars. On top of glTF, it defines a humanoid bone mapping, facial expressions, toon materials (MToon), and spring bones for the secondary motion of hair and clothes.
+Rhodonite supports VRM 0.x and VRM 1.0, and [VRMA](https://vrm.dev/en/vrma/) (VRM Animation) files.
+
+## Loading a VRM model
+
+VRM files are loaded with the same `GltfImporter` as glTF files. The importer recognizes the `.vrm` extension and sets up:
+
+- MToon materials (including the outline pass)
+- The humanoid bone mapping
+- Facial expressions (a `VrmComponent` on the root entity)
+- Spring bones and their colliders (`PhysicsComponent`s), which move automatically
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, '/assets/avatar.vrm', {
+  cameraComponent: camera,
+});
+const renderPass = expression.renderPasses[0];
+const vrmRoot = renderPass.sceneTopLevelGraphComponents[0].entity;
+```
+
+When the URL has no `.vrm` extension (for example, a blob URL), pass the file type explicitly with `fileType: 'vrm'` in the options.
+
+The expression may contain several render passes (MToon draws the outlines in a separate pass), so process the whole expression rather than one render pass.
+When you add lights or other objects, add them to the first render pass:
+
+```typescript
+renderPass.addEntities([lightEntity]);
+```
+
+## Playing a VRMA animation
+
+A VRMA file contains a humanoid animation. Load it with `Rn.VrmaImporter`, then retarget it onto the avatar with `Rn.AnimationAssigner`.
+Because both sides use the humanoid bone names, one VRMA file works with any VRM avatar.
+
+```typescript
+const vrma = await Rn.VrmaImporter.importFromUrl('/assets/Walk.vrma');
+
+const assigner = new Rn.AnimationAssigner(engine);
+const [walkTrack] = assigner.assignAnimationWithVrma(vrmRoot, vrma); // the names of the new tracks
+Rn.AnimationComponent.setIsAnimating(engine, true);
+
+const end = Rn.AnimationComponent.getAnimationInfo(engine).get(walkTrack).maxEndInputTime;
+let time = 0;
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  Rn.AnimationComponent.setGlobalTime(engine, time % end);
+  engine.process([expression]);
+});
+```
+
+The retargeted animation is a regular animation track, so everything in [glTF Animation](/en/tutorials/animation/gltf_animation/) (switching, cross-fading, blending) applies to it.
+To assign several VRMA files to one avatar, pass a different `postfixToTrackName` (the third argument) for each so that their track names do not collide.
+
+## Facial expressions
+
+The `VrmComponent` on the root entity controls the expressions. VRM 1.0 defines preset names such as `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink`, and the mouth shapes `aa`, `ih`, `ou`, `ee`, `oh`. A model can also have custom expressions.
+
+```typescript
+const vrm = vrmRoot.tryToGetVrm();
+console.log(vrm.getExpressionNames()); // the expressions this model has
+
+vrm.setExpressionWeight('happy', 1.0); // 0 to 1
+vrm.setExpressionWeight('blink', 0.5);
+
+// Several weights at once
+vrm.setExpressionWeights(new Map([
+  ['happy', 0.0],
+  ['surprised', 0.8],
+]));
+```
+
+The weights stay until you change them. To animate an expression (blinking, lip sync), update the weight every frame.
+
+## Example
+
+The sample loads a VRM 1.0 avatar, retargets a walk animation from a VRMA file, and fades through the emotion expressions in turn. Drag to look around. The hair and the skirt move with the spring bones.
+
+<iframe src="/examples/vrm/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (VRM)"
+     loading="lazy"
+   ></iframe>
+
+The walk animation is converted from the CC0 [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius.
+
+The *VRM Expression & Spring Bone* card on the [Demos](/en/demos/) page also shows how to drive the spring bones (wind).
+
+## MToon materials
+
+The MToon materials are created by the importer. To create one yourself, import the factory from `rhodonite/optional-materials` (see [Creating Materials](/en/tutorials/advanced/materials/#importing-material-factories-for-tree-shaking)).
+
+When you render a VRM with `ForwardRenderPipeline`, pass `makeOutputSrgb: false` as for glTF:
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, url, {
+  defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
+});
+```
+
+## Next
+
+Continue with the advanced tutorials, starting with [Displaying glTF](/en/tutorials/advanced/display_gltf/).
+
+</DocLayout>

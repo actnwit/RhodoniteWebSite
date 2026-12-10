@@ -1,0 +1,189 @@
+---
+title: Lights and IBL
+description: How to light a scene with punctual lights and image-based lighting in Rhodonite
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+Rhodonite lights a scene in two ways:
+
+- **Punctual lights** (directional, point and spot lights): light entities placed in the scene
+- **Image-based lighting (IBL)**: light coming from an environment image in all directions
+
+Lit materials such as the PBR material need at least one of them. Without any light, they look black.
+
+## Light entity
+
+A light is an entity with a `LightComponent`. Create one with `Rn.createLightEntity`, and set its properties through `getLight()`.
+
+```typescript
+const lightEntity = Rn.createLightEntity(engine);
+const light = lightEntity.getLight();
+light.type = Rn.LightType.Directional;
+light.intensity = 2.0;
+light.color = Rn.Vector3.fromCopy3(1.0, 0.95, 0.85);
+```
+
+| Property | Default | Meaning |
+|:--|:--|:--|
+| `type` | `Point` | `Rn.LightType.Directional`, `Point`, `Spot` or `Ambient` |
+| `color` | (1, 1, 1) | Linear RGB color |
+| `intensity` | 1 | Brightness |
+| `range` | -1 (unlimited) | The distance at which a point or spot light stops affecting surfaces |
+| `innerConeAngle` | 0 | Spot light: angle (radians) at which the light starts to fade |
+| `outerConeAngle` | π/4 | Spot light: angle (radians) at which the light reaches zero |
+| `enable` | true | Turns the light on and off |
+| `castShadow` | false | Whether the light casts shadows. See [Shadows](/en/tutorials/scene/shadow/). |
+
+The position and direction of a light come from the Transform of its entity. A light shines along its local **-Z** axis, like a camera looks along -Z.
+
+## Light types
+
+### Directional light
+
+A directional light models a distant light source such as the sun. Only its direction matters: its position is ignored, and it does not fade with distance.
+
+```typescript
+const sun = Rn.createLightEntity(engine);
+sun.getLight().type = Rn.LightType.Directional;
+sun.localEulerAngles = Rn.Vector3.fromCopy3(-1.0, 0.4, 0); // pitch down, then turn
+```
+
+### Point light
+
+A point light shines in all directions from its position. Its light fades with distance.
+Setting a `range` limits how far it reaches. Lights with a range can be skipped by distant pixels, which keeps the rendering cost low in scenes with many lights.
+
+```typescript
+const point = Rn.createLightEntity(engine);
+point.getLight().type = Rn.LightType.Point;
+point.getLight().intensity = 6;
+point.getLight().range = 6;
+point.localPosition = Rn.Vector3.fromCopy3(0, 1.2, 2);
+```
+
+### Spot light
+
+A spot light shines in a cone from its position along its -Z axis. The light is full strength inside `innerConeAngle` and fades to zero at `outerConeAngle`.
+
+```typescript
+const spot = Rn.createLightEntity(engine);
+spot.getLight().type = Rn.LightType.Spot;
+spot.getLight().intensity = 25;
+spot.getLight().range = 10;
+spot.getLight().innerConeAngle = 0.15;
+spot.getLight().outerConeAngle = 0.35;
+spot.localPosition = Rn.Vector3.fromCopy3(0, 4, 0);
+spot.localEulerAngles = Rn.Vector3.fromCopy3(-Math.PI / 2, 0, 0); // point straight down
+```
+
+### Adding lights to render passes
+
+`engine.processAuto()` uses every entity, including the lights.
+When you build render passes yourself, add the light entities to the render pass together with the objects they light:
+
+```typescript
+renderPass.addEntities([...meshEntities, sun, point, spot]);
+```
+
+### Many lights
+
+Rhodonite uses Clustered Forward rendering, so each pixel only evaluates the lights whose range reaches it. Scenes with hundreds of point and spot lights are possible (the Sponza demo on the [Demos](/en/demos/) page uses 1000).
+The number of lights that are shaded is limited by `maxLightListLength` of `Rn.Config` (1024 by default). See [Initialization](/en/docs/getting_started/initialization/#clustered-forward-rendering).
+
+## Image-based lighting
+
+Image-based lighting (IBL) lights the scene with an environment captured in an HDR image. It gives soft light from all directions and, above all, something for shiny and metallic surfaces to reflect.
+A metal sphere lit only by a directional light looks almost black, because a metal has no diffuse color.
+
+Rhodonite uses two prefiltered cube maps:
+
+- **Diffuse** (irradiance) map: the blurred light that reaches a rough surface from all directions
+- **Specular** map: the reflection, with one mip level per roughness
+
+### Loading the cube maps
+
+`Rn.CubeTexture.loadFromUrl` loads the six faces (and the mip levels) of a cube map. The file names are built from `baseUrl` as follows:
+
+```
+<baseUrl>_<face>_<mipLevel><extension>
+  face:      posx, negx, posy, negy, posz, negz   (when isNamePosNeg is true)
+             right, left, top, bottom, front, back (when isNamePosNeg is false)
+  extension: decided by hdriFormat
+```
+
+| HdriFormat | Extension | Content |
+|:--|:--|:--|
+| `LDR_SRGB` / `LDR_LINEAR` | `.jpg` | 8-bit images |
+| `HDR_LINEAR` | `.hdr` | Radiance HDR images |
+| `RGBE_PNG` | `.RGBE.PNG` | HDR packed into RGBA8 PNGs (works on every device) |
+| `RGB9_E5_PNG` | `.RGB9_E5.PNG` | HDR packed as RGB9_E5 in PNGs (filtered smoothly by the GPU) |
+
+```typescript
+const IBL_BASE = '/demos/assets/ibl/wooden_lounge';
+const [diffuse, specular] = await Promise.all([
+  Rn.CubeTexture.loadFromUrl(engine, {
+    baseUrl: `${IBL_BASE}/diffuse-512/diffuse`, // diffuse_posx_0.RGBE.PNG, ...
+    mipmapLevelNumber: 1,
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.RGBE_PNG,
+  }),
+  Rn.CubeTexture.loadFromUrl(engine, {
+    baseUrl: `${IBL_BASE}/specular/specular`, // specular_posx_0.RGB9_E5.PNG, ...
+    mipmapLevelNumber: 10,
+    isNamePosNeg: true,
+    hdriFormat: Rn.HdriFormat.RGB9_E5_PNG,
+    iblMipLevelSkip: 4, // these maps were baked without the 4 smallest mip levels
+  }),
+]);
+```
+
+### Setting the cube maps
+
+With `ForwardRenderPipeline` (recommended), set the cube maps once for the whole scene:
+
+```typescript
+const pipeline = new Rn.ForwardRenderPipeline(engine);
+await pipeline.setup(canvas.width, canvas.height, { isShadow: false, isBloom: false });
+pipeline.setExpressions([expression]);
+pipeline.setIBLTextures(diffuse, specular);
+pipeline.setDiffuseIBLContribution(0.3);  // 0 to 1
+pipeline.setSpecularIBLContribution(0.6); // 0 to 1
+
+pipeline.startRenderLoop((frame) => {
+  engine.process(frame);
+});
+```
+
+`ForwardRenderPipeline` renders into an HDR buffer and applies tone mapping and gamma correction at the end, so set `makeOutputSrgb` to 0 on the materials you create yourself:
+
+```typescript
+material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0));
+```
+
+Without the pipeline, set the cube maps on the MeshRendererComponent of each entity:
+
+```typescript
+for (const entity of meshEntities) {
+  entity.getMeshRenderer().setIBLCubeMap(diffuse, specular);
+}
+```
+
+## Example
+
+The sample below combines a dim directional light, a blue point light circling the spheres, a pink spot light above the right sphere, and IBL.
+The three spheres go from rough plastic (left) to polished metal (right). Drag to look around.
+
+<iframe src="/examples/lighting-ibl/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Lights and IBL)"
+     loading="lazy"
+   ></iframe>
+
+## Next
+
+Lights can also cast shadows. Continue with [Shadows](/en/tutorials/scene/shadow/).
+
+</DocLayout>

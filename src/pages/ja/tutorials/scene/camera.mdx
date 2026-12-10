@@ -1,0 +1,146 @@
+---
+title: カメラ
+description: Rhodoniteでカメラとカメラコントローラーを設定する方法
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## カメラEntity
+
+Rhodoniteのカメラは、`CameraComponent`を持つEntityです。`Rn.createCameraEntity`で作成します。
+
+```typescript
+// 第2引数をtrueにすると、このカメラがカレントカメラになります
+const cameraEntity = Rn.createCameraEntity(engine, true);
+const camera = cameraEntity.getCamera();
+```
+
+`engine.processAuto()`で描画すると、シーンはカレントカメラから描画されます。カメラが1つも無い場合は、原点に置かれたデフォルトのカメラが使われます。
+
+カメラの位置と向きは、他のEntityと同様に、そのEntityのTransformコンポーネントで指定します。
+カメラはローカルの **-Z軸** 方向を向き、+Yが上方向です。
+
+```typescript
+cameraEntity.localPosition = Rn.Vector3.fromCopy3(0, 6, 9);
+cameraEntity.localEulerAngles = Rn.Vector3.fromCopy3(-0.58, 0, 0); // 少し見下ろす
+```
+
+## 透視投影
+
+カメラはデフォルトで透視投影を使います。主なプロパティは以下の通りです。
+
+| プロパティ | 意味 |
+|:--|:--|
+| `setFovyAndChangeFocalLength(degree)` | 垂直方向の視野角（度） |
+| `aspect` | ビューポートの幅 / 高さ。canvasのサイズが変わったら更新してください。 |
+| `zNear`、`zFar` | 近クリップ面と遠クリップ面までの距離 |
+
+```typescript
+camera.setFovyAndChangeFocalLength(45);
+camera.aspect = canvas.width / canvas.height;
+camera.zNear = 0.1;
+camera.zFar = 1000;
+```
+
+`zNear`より近い物体や`zFar`より遠い物体は描画されません。`zFar / zNear`の比はシーンが許す限り小さく保ってください。`zNear`が非常に小さいと深度の精度が落ち、遠くの面がちらつく（Zファイティング）原因になります。
+
+## 平行投影
+
+`type`を`Rn.CameraType.Orthographic`にすると、CADの図面や2Dゲームのような遠近感の無い投影になります。
+`xMag`と`yMag`は、見える範囲の幅と高さの半分（ワールド単位）です。
+
+```typescript
+camera.type = Rn.CameraType.Orthographic;
+camera.xMag = 5;
+camera.yMag = 5;
+```
+
+## どのカメラでレンダーパスを描画するか
+
+`processAuto()`はカレントカメラを使います。カレントカメラは、コンポーネントSIDで切り替えられます。
+
+```typescript
+Rn.CameraComponent.setCurrent(engine, camera.componentSID);
+```
+
+レンダーパスを自分で組み立てる場合は、各レンダーパスのカメラを明示的に設定します。カメラが設定されていないレンダーパスは、カレントカメラを使います。
+
+```typescript
+const renderPass = new Rn.RenderPass(engine);
+renderPass.cameraComponent = camera;
+renderPass.addEntities(entities);
+```
+
+これにより、1フレームの中で同じシーンを複数のカメラから描画できます（例: メインビューとミニマップ）。[フレーム、エクスプレッション、レンダーパス](/ja/docs/core_concepts/frame_expression_renderpass/)を参照してください。
+
+## カメラコントローラー
+
+カメラコントローラーは、マウス・タッチ・キーボードの入力に応じてカメラを動かします。
+`Rn.createCameraControllerEntity`は、`CameraControllerComponent`も持つカメラEntityを作成します。
+デフォルトのコントローラーはOrbitコントローラーです。
+
+```typescript
+const cameraEntity = Rn.createCameraControllerEntity(engine, true);
+const camera = cameraEntity.getCamera();
+const controller = cameraEntity.getCameraController().controller;
+```
+
+コントローラーはデフォルトでcanvasのイベントを受け取ります。別の要素のイベントを受け取るには、[Rn.Config](/ja/docs/getting_started/initialization/#rnconfigによる設定)の`eventTargetDom`を設定してください。
+
+### Orbitカメラコントローラー
+
+Orbitコントローラーは、ターゲットのまわりでカメラを回転させます。ドラッグで回転、ホイールでズーム、中ボタンドラッグでパンします。タッチデバイスでは、1本指で回転、2本指でズームとパンです。
+
+`setTarget`（複数のEntityの場合は`setTargets`）は、ターゲットのバウンディングボックスが画面に収まるようにフレーミングします。
+
+```typescript
+controller.setTargets(entities);
+controller.rotX = 30;    // 鉛直軸まわりの角度（度）
+controller.rotY = -25;   // ピッチ角（度）。負の値で上から見下ろします
+controller.dolly = 0.85; // 1が最も遠いフレーミング。小さいほど近づきます
+```
+
+これらのプロパティは、自前のUIやアニメーションから設定することもできます。dollyの値は線形ではなく、1付近では距離がゆっくり、0付近では速く変化します。
+
+<iframe src="/examples/camera-controller/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Camera controller)"
+     loading="lazy"
+   ></iframe>
+
+### WalkThroughカメラコントローラー
+
+WalkThroughコントローラーは、一人称視点のゲームのようにカメラを動かします。使うにはコントローラーの種類を切り替えます。
+
+```typescript
+const cameraController = cameraEntity.getCameraController();
+cameraController.type = Rn.CameraControllerType.WalkThrough;
+
+const walk = cameraController.controller;
+walk.horizontalSpeed = 0.5; // 移動速度（デフォルト: 1）
+walk.verticalSpeed = 0.5;
+```
+
+| 入力 | 動き |
+|:--|:--|
+| W / ↑、S / ↓ | 前進、後退 |
+| A / ←、D / → | 左、右 |
+| Q / E | 視線方向に沿って後退／前進 |
+| R / F | 上昇、下降 |
+| マウスドラッグ | 見回す |
+
+### イベントリスナーの解除
+
+ページ側で独自に入力を処理する場合や、カメラをコードからだけ動かしたい場合は、コントローラーのリスナーを解除します。`rotX`や`dolly`などのプロパティは引き続き使えます。
+
+```typescript
+controller.unregisterEventListeners();
+```
+
+## 次へ
+
+マテリアルを見せるにはシーンに光が必要です。[ライトとIBL](/ja/tutorials/scene/lighting/)に進みましょう。
+
+</DocLayout>

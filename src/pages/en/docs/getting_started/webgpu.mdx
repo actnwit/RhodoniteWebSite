@@ -1,0 +1,90 @@
+---
+title: WebGPU
+description: How to use the WebGPU backend of Rhodonite
+---
+
+import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+## Using WebGPU
+
+Rhodonite supports WebGPU and WebGL2 with the same API. To use WebGPU, change the render backend at initialization:
+
+```typescript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGPU,
+  canvas: document.getElementById('world') as HTMLCanvasElement,
+});
+```
+
+The rest of your code stays the same: entities, materials, glTF/VRM loading, `ForwardRenderPipeline`, shadows, image-based lighting, animation and Effekseer all work on both backends.
+The built-in materials have both GLSL (WebGL2) and WGSL (WebGPU) shaders, and the shader node graph generates both.
+
+## Falling back to WebGL2
+
+WebGPU is not available in every browser and on every device. `Rn.Engine.init` with the WebGPU backend fails when the browser has no WebGPU or no suitable GPU adapter.
+Check for WebGPU first, and fall back to WebGL2:
+
+```typescript
+async function isWebGpuAvailable(): Promise<boolean> {
+  if (!('gpu' in navigator)) return false;
+  const adapter = await navigator.gpu.requestAdapter();
+  return adapter != null;
+}
+
+const engine = await Rn.Engine.init({
+  backend: (await isWebGpuAvailable()) ? Rn.RenderBackend.WebGPU : Rn.RenderBackend.WebGL2,
+  canvas,
+});
+
+console.log(engine.renderBackend.str); // "WebGPU" or "WebGL2"
+```
+
+Check before calling `Engine.init`: once a canvas has a WebGPU context, it cannot get a WebGL2 context, so falling back after a failed initialization requires a new canvas.
+
+## Differences between the backends
+
+| | WebGL2 | WebGPU |
+|:--|:--|:--|
+| Shader language | GLSL ES 3.0 | WGSL |
+| Shader parameters | A floating-point data texture | Storage buffers |
+| Light clusters (Clustered Forward) | Built on the CPU | Built with compute shaders |
+| Frustum culling | CPU | GPU (compute shaders), with indirect draws |
+| Skinning and blend shapes | Vertex shader | Compute shader (deformed once per frame) |
+| Draw call submission | Multi-draw (`WEBGL_multi_draw`) | Cached render bundles |
+
+These differences are internal. You don't need to change your code for them, but they explain why WebGPU scales better for large scenes: the [Demos](/en/demos/) page has a Sponza scene with 1000 point lights that runs on WebGPU.
+
+## WebGPU-specific settings
+
+The following `Rn.Config` options only affect the WebGPU backend (WebGL2 ignores them).
+
+| Property | Default | Meaning |
+|:--|:--|:--|
+| `isGpuCullingEnabled` | true | Cull instances against the view frustum on the GPU |
+| `isComputeSkinningEnabled` | true | Deform skinned and morphing meshes in a compute shader (used with GPU culling) |
+| `isComputeSkinningWorkaroundEnabled` | true | Turn off compute skinning on GPUs with known driver problems |
+| `isDepthPrepassEnabled` | false | Render a depth prepass for opaque objects. Helps scenes with a lot of overdraw. |
+| `cacheWebGpuRenderBundles` | true | Cache the render bundles between frames |
+
+```typescript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGPU,
+  canvas,
+  config: new Rn.Config({ isDepthPrepassEnabled: true }),
+});
+```
+
+See [Initialization](/en/docs/getting_started/initialization/#rnconfig) for the other options.
+
+## Reducing the bundle size
+
+By default, the bundle contains the shaders of both backends. If your application only uses one backend, define a flag in your bundler to drop the other one: `__RN_WEBGPU__: false` builds a WebGL2-only bundle, and `__RN_WEBGL__: false` a WebGPU-only bundle. See [Installation](/en/docs/getting_started/installation/).
+
+## Debugging
+
+Set `cgApiDebugConsoleOutput: true` in `Rn.Config` to print detailed WebGPU errors, such as WGSL compilation errors, to the console.
+Browser tools for WebGPU, such as the WebGPU Inspector extension, can show the buffers, textures and render passes that Rhodonite creates.
+
+</DocLayout>

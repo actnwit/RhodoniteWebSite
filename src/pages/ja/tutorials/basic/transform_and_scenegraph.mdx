@@ -22,12 +22,46 @@ const cubeTransformComponent = cubeEntity.getTransform();
 ## Transformコンポーネント
 
 トランスフォームコンポーネントを使うと、そのEntityに対するローカル座標における平行移動、スケール、回転を操作できます。
+「ローカル」とは、親Entityに対する相対値（親がいない場合はワールド原点に対する値）という意味です。
 
 ```typescript
 const cubeTransformComponent = cubeEntity.getTransform();
 cubeTransformComponent.localPosition = Rn.Vector3.fromCopy3(0, 3, 0);
-cubeTransformComponent.localEulerAngles = Rn.Vector3.fromCopy3(Math.PI / 2, 0, 0);
+cubeTransformComponent.localEulerAngles = Rn.Vector3.fromCopy3(Math.PI / 2, 0, 0); // ラジアン
 cubeTransformComponent.localScale = Rn.Vector3.fromCopy3(2, 2, 2);
+```
+
+最終的なローカル行列は、スケール → 回転 → 平行移動 の順に合成されます。
+
+### オイラー角とクォータニオン
+
+`localEulerAngles`には、X・Y・Z軸まわりの回転角を**ラジアン**で指定します。度数で考えたい場合は`Rn.MathUtil.degreeToRadian()`を使ってください。
+
+同じ回転は、`localRotation`でクォータニオンとしても設定できます。2つのプロパティは同期しているので、片方を設定してもう片方を読み出すこともできます。
+クォータニオンは、任意の軸まわりの回転や、2つの姿勢の間の補間に便利です。
+
+```typescript
+// 軸(1, 1, 0)まわりに90度回転
+const axis = Rn.Vector3.normalize(Rn.Vector3.fromCopy3(1, 1, 0));
+cubeEntity.localRotation = Rn.Quaternion.fromAxisAngle(axis, Rn.MathUtil.degreeToRadian(90));
+
+// 2つの姿勢の中間
+cubeEntity.localRotation = Rn.Quaternion.qlerp(rotationA, rotationB, 0.5);
+```
+
+ベクトルやクォータニオンの詳細は[数学ライブラリ](/ja/docs/core_concepts/math/)を参照してください。
+
+### 値はコピーされる
+
+Transformのプロパティは、設定時も取得時も値がコピーされます。ベクトルを設定するとそのコピーが保持され、プロパティを読み出すとコピーが返ります（型は読み取り専用の`IVector3`）。
+どちらのベクトルを後から変更してもEntityは動かないので、Transformを変えるときは必ず新しい値を代入してください。
+
+```typescript
+const scale = Rn.MutableVector3.fromCopy3(1, 1, 1);
+cubeEntity.localScale = scale;
+scale.multiply(2); // ❌ キューブは変わらない（localScaleはコピーを保持している）
+
+cubeEntity.localScale = Rn.Vector3.fromCopy3(2, 2, 2); // ✅ 新しい値を代入する
 ```
 
 ## SceneGraphコンポーネント
@@ -41,13 +75,73 @@ const groupSceneGraphComponent = groupEntity.getSceneGraph();
 groupSceneGraphComponent.addChild(cubeEntity.getSceneGraph());
 ```
 
-また、ワールド空間における平行移動、回転を操作できます。
+子は親のTransformに追従します。親が移動・回転すると、その子孫もすべて一緒に動きます。
+子を外すには`removeChild`を呼びます。階層は`parent`と`children`でたどれます。
+
+```typescript
+groupSceneGraphComponent.removeChild(cubeEntity.getSceneGraph());
+
+const parent = cubeEntity.getSceneGraph().parent; // SceneGraphComponent | undefined
+const children = groupEntity.getSceneGraph().children; // SceneGraphComponent[]
+```
+
+`Rn.createGroupEntity`は、TransformとSceneGraphコンポーネントだけを持つEntityを作成します。形状を持たないので、回転の中心（ピボット）やコンテナとして便利です。
+
+### ワールド座標
+
+SceneGraphコンポーネントは、ワールド空間でのTransform（すべての親を合成した結果）も提供します。
+
+```typescript
+const sceneGraph = cubeEntity.getSceneGraph();
+const worldPosition = sceneGraph.worldPosition; // ワールド空間での位置
+const worldMatrix = sceneGraph.matrix;          // ワールド行列
+```
+
+ワールド空間での位置や回転を直接設定することもできます。Rhodoniteが、現在の親のもとでその値になるようなローカル値を計算します。
 
 ```typescript
 const groupEntity = Rn.createGroupEntity(engine);
 groupEntity.position = Rn.Vector3.fromCopy3(0, 3, 0);
 groupEntity.eulerAngles = Rn.Vector3.fromCopy3(Math.PI / 2, 0, 0);
 ```
+
+## 例: 太陽と地球と月
+
+次のサンプルは小さな太陽系を作ります。
+地球は、太陽の子である空の「公転」グループEntityの子になっており、月も同じように地球のまわりを公転します。
+毎フレーム変えているのは公転グループのローカル回転だけです。地球と月のワールド位置は階層構造から自動的に決まります。
+
+```typescript
+const sun = createColoredSphere(1.0, 1.0, 0.6, 0.1);
+
+const earthOrbit = Rn.createGroupEntity(engine);
+sun.addChild(earthOrbit.getSceneGraph());
+
+const earth = createColoredSphere(0.4, 0.2, 0.5, 1.0);
+earth.localPosition = Rn.Vector3.fromCopy3(3.5, 0, 0); // earthOrbitからの相対位置
+earthOrbit.addChild(earth.getSceneGraph());
+
+const moonOrbit = Rn.createGroupEntity(engine);
+earth.addChild(moonOrbit.getSceneGraph());
+
+const moon = createColoredSphere(0.15, 0.8, 0.8, 0.8);
+moon.localPosition = Rn.Vector3.fromCopy3(0.9, 0, 0); // moonOrbitからの相対位置
+moonOrbit.addChild(moon.getSceneGraph());
+
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  earthOrbit.localEulerAngles = Rn.Vector3.fromCopy3(0, time * 0.6, 0);
+  earth.localEulerAngles = Rn.Vector3.fromCopy3(0, time * 2.0, 0);
+  moonOrbit.localEulerAngles = Rn.Vector3.fromCopy3(0, time * 3.0, 0);
+  engine.processAuto();
+});
+```
+
+<iframe src="/examples/transform-scenegraph/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Transform and SceneGraph)"
+     loading="lazy"
+   ></iframe>
 
 ## TransformコンポーネントとSceneGraphコンポーネントのショートカットメソッド
 
@@ -66,9 +160,19 @@ const groupEntity = Rn.createGroupEntity(engine);
 groupEntity.addChild(cubeEntity.getSceneGraph());
 ```
 
+| Entityのショートカット | 空間 | コンポーネント |
+|:--|:--|:--|
+| `localPosition`、`localEulerAngles`、`localRotation`、`localScale`、`localMatrix` | ローカル | Transform |
+| `position`、`eulerAngles`、`rotation`、`scale`、`matrix` | ワールド | SceneGraph |
+| `addChild()`、`removeChild()`、`parent`、`children` | — | SceneGraph |
+
 用意されているそれぞれのショートカットメソッドについては以下のファイルから知ることができます。
 
 https://github.com/actnwit/RhodoniteTS/blob/main/src/foundation/components/Transform/ITransformEntity.ts
 https://github.com/actnwit/RhodoniteTS/blob/main/src/foundation/components/SceneGraph/ISceneGraphEntity.ts
+
+## 次へ
+
+次は[カメラ](/ja/tutorials/scene/camera/)で視点の操作方法を学びましょう。
 
 </DocLayout>
