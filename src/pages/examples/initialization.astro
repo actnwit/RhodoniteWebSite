@@ -102,7 +102,10 @@ const source = fs.readFileSync(samplePath, 'utf8');
         aspect-ratio: 1 / 1;
         border: 1px solid #26233a;
         border-radius: 6px;
-        background: #000;
+        background-color: #0b0b0d;
+        /* Signals an empty (not failed) canvas: this sample draws nothing yet. */
+        background-image: repeating-conic-gradient(#111114 0% 25%, #0b0b0d 0% 50%);
+        background-size: 24px 24px;
       }
 
       #status {
