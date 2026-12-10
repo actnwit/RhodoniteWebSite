@@ -7,6 +7,34 @@ import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro'
 
 <DocLayout title={frontmatter.title} description={frontmatter.description}>
 
+## Live samples on this site
+
+Every live sample in the documents and tutorials can also be opened on its own page, with the full source code next to the preview.
+The code you see is the code that runs, so you can copy it as a starting point.
+
+| Sample | Topic | Used in |
+|:--|:--|:--|
+| [initialization](/examples/initialization/) | Initializing the engine | [Initialization](/en/docs/getting_started/initialization/) |
+| [hello-world](/examples/hello-world/) | Drawing a quad from vertex data | [Overview](/en/docs/getting_started/about_rhodonite/) |
+| [entity-component](/examples/entity-component/) | Group and mesh entities | [Entity and Component](/en/docs/core_concepts/entities_and_components/) |
+| [transform-scenegraph](/examples/transform-scenegraph/) | Parent-child hierarchy, local and world transforms | [Transform and SceneGraph](/en/tutorials/basic/transform_and_scenegraph/) |
+| [camera-controller](/examples/camera-controller/) | Orbit camera controller | [Camera](/en/tutorials/scene/camera/) |
+| [lighting-ibl](/examples/lighting-ibl/) | Directional / point / spot lights and IBL | [Lights and IBL](/en/tutorials/scene/lighting/) |
+| [shadow](/examples/shadow/) | Shadow mapping with ForwardRenderPipeline | [Shadows](/en/tutorials/scene/shadow/) |
+| [gltf-animation](/examples/gltf-animation/) | Playing and cross-fading glTF animations | [glTF Animation](/en/tutorials/animation/gltf_animation/) |
+| [vrm](/examples/vrm/) | VRM avatar, VRMA animation and expressions | [VRM](/en/tutorials/animation/vrm/) |
+| [gltf-import](/examples/gltf-import/) | Loading glTF with GltfImporter | [Displaying glTF](/en/tutorials/advanced/display_gltf/) |
+| [gltf-entity](/examples/gltf-entity/) | Gltf2Importer + ModelConverter | [Displaying glTF](/en/tutorials/advanced/display_gltf/) |
+| [gltf-asset-loader](/examples/gltf-asset-loader/) | Loading with AssetLoader | [Displaying glTF](/en/tutorials/advanced/display_gltf/) |
+| [gltf-load-array](/examples/gltf-load-array/) | Loading several assets at once | [Displaying glTF](/en/tutorials/advanced/display_gltf/) |
+| [materials](/examples/materials/) | PBR, Classic and Flat materials, textures, transparency | [Creating Materials](/en/tutorials/advanced/materials/) |
+
+## Demos
+
+The [Demos](/en/demos/) page shows larger scenes built with Rhodonite: PBR with image-based lighting, VRM avatars with spring bones, physics, Effekseer effects, raymarching, shader node graphs, and a WebGPU scene with 1000 lights.
+
+## Samples in the RhodoniteTS repository
+
 That's all for the tutorial, but if you want more reference code, take a peek in the [samples](https://github.com/actnwit/RhodoniteTS/tree/main/samples) directory of the Rhodonite project! The samples directory is a good place to start. There are a variety of sample source codes to help you with your coding.
 
 After cloning the Rhodonite project, type the following commands under the project to build the library and the samples and start the local server (Node.js 22 or later and pnpm are required).

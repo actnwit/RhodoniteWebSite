@@ -15,6 +15,31 @@ Rhodonite has many material classes. To generate them, use the [MaterialHelper o
 const material = Rn.MaterialHelper.createPbrUberMaterial(engine);
 ```
 
+### Main materials
+
+| Factory | Shading | Main use |
+|:--|:--|:--|
+| `createPbrUberMaterial` | Physically based (metallic-roughness, glTF 2.0) | The default for most content. glTF materials are created with it. |
+| `createClassicUberMaterial` | Constant / Lambert / Blinn-Phong / Phong | Lightweight non-PBR shading |
+| `createFlatMaterial` | Unlit (no lighting) | UI-like objects, debug display |
+| `createMatCapMaterial` | MatCap (lit by a sphere texture) | Stylized look without lights |
+| `createMToon1Material` | MToon (toon shading for VRM) | Created automatically for VRM models |
+| `createNodeBasedCustomMaterial` | Your own shader node graph | Custom shaders without writing GLSL/WGSL |
+
+The factories take an optional second argument with feature flags. The flags switch shader features on and off at shader compile time, so set them when you create the material.
+
+```typescript
+const material = Rn.MaterialHelper.createPbrUberMaterial(engine, {
+  isLighting: true, // default: true for PBR, false for Classic
+  isShadow: true,   // receive shadows (default: false)
+  isSkinning: true, // skeletal animation (default: true)
+  isMorphing: true, // blend shapes (default: true)
+});
+```
+
+`createPbrUberMaterial` also has flags for the glTF PBR extensions, such as `isClearcoat`, `isTransmission`, `isVolume`, `isSheen`, `isSpecular`, `isIridescence`, `isAnisotropy` and `isDispersion`.
+They are off by default to keep the shader small. The glTF importer turns them on automatically when a model uses the extensions.
+
 ### Importing material factories for tree shaking
 
 `MaterialHelper` references every material factory, so using it keeps all materials in the bundle. To let a bundler leave out the materials you do not use, import the factory function directly.
@@ -35,6 +60,38 @@ Shader parameters are done for the Material class that holds the shader.
 material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(1, 1, 1, 1));
 ```
 
+Pass a `Rn.Scalar` for a single number, and a `Rn.Vector2/3/4` for vectors.
+
+```typescript
+material.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(1.0));
+material.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.3));
+```
+
+The main parameters are the following. The names follow the glTF material properties.
+
+| Material | Parameter | Type | Meaning |
+|:--|:--|:--|:--|
+| PbrUber | `baseColorFactor` | Vector4 | Base color (RGBA, linear) |
+| PbrUber | `metallicFactor` | Scalar | 0 = dielectric, 1 = metal |
+| PbrUber | `roughnessFactor` | Scalar | 0 = mirror-like, 1 = rough |
+| PbrUber | `emissiveFactor` | Vector3 | Emitted light color |
+| PbrUber | `normalScale`, `occlusionStrength` | Scalar | Strength of the normal / occlusion textures |
+| Classic, Flat | `diffuseColorFactor` | Vector4 | Diffuse color (RGBA) |
+| Classic | `shadingModel` | Scalar | `Rn.ShadingModel.Constant / Lambert / BlinnPhong / Phong` `.index` (default: Constant) |
+| Classic | `shininess` | Scalar | Size of the specular highlight |
+| All | `alphaCutoff` | Scalar | Threshold for `AlphaMode.Mask` |
+
+The Classic material uses the Constant shading model (no lighting) by default. To light it, create it with `isLighting: true` and choose a shading model:
+
+```typescript
+const classic = Rn.MaterialHelper.createClassicUberMaterial(engine, { isLighting: true });
+classic.setParameter("diffuseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.9, 0.5, 1));
+classic.setParameter("shadingModel", Rn.Scalar.fromCopyNumber(Rn.ShadingModel.BlinnPhong.index));
+classic.setParameter("shininess", Rn.Scalar.fromCopyNumber(60));
+```
+
+### Textures
+
 To pass the texture to the shader, do the following
 
 ```typescript
@@ -48,6 +105,26 @@ const rnSampler = new Rn.Sampler(engine, {
 rnSampler.create();
 
 material.setTextureParameter("baseColorTexture", rnTexture, rnSampler);
+```
+
+The texture parameter names of the PBR material are `baseColorTexture`, `metallicRoughnessTexture`, `normalTexture`, `occlusionTexture` and `emissiveTexture`.
+`occlusionTexture` and `emissiveTexture` are only sampled when the material is created with `isOcclusion: true` and `isEmissive: true` respectively.
+The Classic and Flat materials use `diffuseColorTexture`.
+See [Texture and Sampler](/en/docs/core_concepts/texture/) for the details of loading textures.
+
+## Transparency
+
+Set the `alphaMode` of the material to control how the alpha value is used.
+
+| AlphaMode | Behavior |
+|:--|:--|
+| `Rn.AlphaMode.Opaque` | Alpha is ignored (default) |
+| `Rn.AlphaMode.Mask` | Pixels with alpha below `alphaCutoff` are discarded (cut-outs such as leaves) |
+| `Rn.AlphaMode.Blend` | Alpha blending (glass, fades). Drawn after the opaque objects. |
+
+```typescript
+material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.8, 1.0, 0.4));
+material.alphaMode = Rn.AlphaMode.Blend;
 ```
 
 ## Apply Material
@@ -71,6 +148,39 @@ const sphere = Rn.MeshHelper.createSphere(engine, {
     heightSegments: 10,
     material: material
   })
+```
+
+One material can be shared by many primitives. Changing its parameters changes all of them.
+
+## Example
+
+The following sample draws the same sphere with six materials: rough PBR, metallic PBR, textured PBR, alpha-blended PBR, Blinn-Phong Classic, and Flat.
+The checker texture is generated on a 2D canvas and loaded with `Texture.loadFromUrl` as a data URL.
+
+<iframe src="/examples/materials/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (Materials)"
+     loading="lazy"
+   ></iframe>
+
+The metallic sphere looks dark: a metal has no diffuse color and only reflects its surroundings, and this scene has nothing to reflect except one light.
+Image-based lighting gives metals something to reflect. See [Lights and IBL](/en/tutorials/scene/lighting/).
+
+## Materials and ForwardRenderPipeline
+
+`ForwardRenderPipeline` renders into a linear HDR buffer and applies tone mapping and gamma correction at the end.
+Materials you create yourself encode their output to sRGB by default, so turn that off when you render them with the pipeline:
+
+```typescript
+material.setParameter("makeOutputSrgb", Rn.Scalar.fromCopyNumber(0));
+```
+
+For materials created by the glTF importer, pass the option at import time:
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, url, {
+  defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
+});
 ```
 
 </DocLayout>

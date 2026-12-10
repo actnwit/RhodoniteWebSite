@@ -7,6 +7,34 @@ import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro'
 
 <DocLayout title={frontmatter.title} description={frontmatter.description}>
 
+## このサイトのライブサンプル
+
+ドキュメントとチュートリアルにあるライブサンプルは、それぞれ単独のページでも開けます。プレビューの隣にソースコード全体が表示されます。
+表示されているコードが実際に動いているコードそのものなので、出発点としてコピーして使えます。
+
+| サンプル | 内容 | 使用ページ |
+|:--|:--|:--|
+| [initialization](/examples/initialization/) | エンジンの初期化 | [初期化](/ja/docs/getting_started/initialization/) |
+| [hello-world](/examples/hello-world/) | 頂点データから四角形を描画 | [RhodoniteTSについて](/ja/docs/getting_started/about_rhodonite/) |
+| [entity-component](/examples/entity-component/) | グループEntityとメッシュEntity | [EntityとComponent](/ja/docs/core_concepts/entities_and_components/) |
+| [transform-scenegraph](/examples/transform-scenegraph/) | 親子階層、ローカルとワールドのTransform | [TransformとSceneGraph](/ja/tutorials/basic/transform_and_scenegraph/) |
+| [camera-controller](/examples/camera-controller/) | Orbitカメラコントローラー | [カメラ](/ja/tutorials/scene/camera/) |
+| [lighting-ibl](/examples/lighting-ibl/) | ディレクショナル／ポイント／スポットライトとIBL | [ライトとIBL](/ja/tutorials/scene/lighting/) |
+| [shadow](/examples/shadow/) | ForwardRenderPipelineによるシャドウマッピング | [影](/ja/tutorials/scene/shadow/) |
+| [gltf-animation](/examples/gltf-animation/) | glTFアニメーションの再生とクロスフェード | [glTFアニメーション](/ja/tutorials/animation/gltf_animation/) |
+| [vrm](/examples/vrm/) | VRMアバター、VRMAアニメーション、表情 | [VRM](/ja/tutorials/animation/vrm/) |
+| [gltf-import](/examples/gltf-import/) | GltfImporterによるglTFの読み込み | [glTFの表示](/ja/tutorials/advanced/display_gltf/) |
+| [gltf-entity](/examples/gltf-entity/) | Gltf2Importer + ModelConverter | [glTFの表示](/ja/tutorials/advanced/display_gltf/) |
+| [gltf-asset-loader](/examples/gltf-asset-loader/) | AssetLoaderによる読み込み | [glTFの表示](/ja/tutorials/advanced/display_gltf/) |
+| [gltf-load-array](/examples/gltf-load-array/) | 複数アセットの一括読み込み | [glTFの表示](/ja/tutorials/advanced/display_gltf/) |
+| [materials](/examples/materials/) | PBR・Classic・Flatマテリアル、テクスチャ、半透明 | [Materialの作成](/ja/tutorials/advanced/materials/) |
+
+## デモ
+
+[デモ](/ja/demos/)ページでは、Rhodoniteで作られたより大きなシーンを見られます: イメージベースドライティングによるPBR、スプリングボーン付きのVRMアバター、物理演算、Effekseerエフェクト、レイマーチング、シェーダーノードグラフ、1000個のライトを使ったWebGPUシーンなど。
+
+## RhodoniteTSリポジトリのサンプル
+
 チュートリアルは以上ですが、もっと参考となるコードが欲しい場合は、Rhodoniteプロジェクトの[samples](https://github.com/actnwit/RhodoniteTS/tree/main/samples)ディレクトリを覗いてください。様々なサンプルのソースコードがあるのでコーディングの際の参考となるでしょう。
 
 Rhodoniteプロジェクトをcloneし、プロジェクト直下で以下のコマンドを打つと、ライブラリとサンプルがビルドされ、ローカルサーバーが起動します（Node.js 22以降とpnpmが必要です）。

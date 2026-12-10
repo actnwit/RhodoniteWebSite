@@ -15,9 +15,134 @@ Primitiveはプリミティブタイプ（トライアングルリストかト�
 
 このデータ構造はglTFフォーマットを参考にしており、実際両者のデータ構造はほとんど同じです。
 
+```
+Entity
+ ├─ MeshComponent ─────────► Mesh
+ │                            ├─ Primitive ─┬─ Accessor (POSITION)
+ │                            │             ├─ Accessor (NORMAL)
+ │                            │             ├─ Accessor (indices)
+ │                            │             └─ Material
+ │                            └─ Primitive ...
+ └─ MeshRendererComponent  （MeshComponentのMeshを描画する）
+```
+
+| クラス | glTFでの対応 | 役割 |
+|:--|:--|:--|
+| `Mesh` | mesh | Primitiveの集まり。1つのMeshを複数のEntityで共有できます。 |
+| `Primitive` | mesh.primitive | 頂点データ、インデックスデータ、プリミティブモード、そして1つのMaterial |
+| `Accessor` | accessor | バッファの一部分を型付きで参照するビュー（例:「0バイト目からのVEC3のfloat」） |
+| `Material` | material | シェーダーとそのパラメータ。[Materialの作成](/ja/tutorials/advanced/materials/)を参照してください。 |
+
+1つのPrimitiveが持てるMaterialは1つだけです。モデルの部位ごとに異なるMaterialを使いたい場合は、複数のPrimitiveに分けて1つのMeshに入れます。
+
+## 頂点データからPrimitiveを作る
+
+`Rn.Primitive.createPrimitive`で、型付き配列からPrimitiveを作成できます。
+
+```typescript
+const primitive = Rn.Primitive.createPrimitive(engine, {
+  // 省略可能。省略すると頂点が順番に描画されます
+  indices: new Uint32Array([0, 1, 2]),
+  // `attributes`の各配列の意味（同じ順番で指定）
+  attributeSemantics: [Rn.VertexAttribute.Position.XYZ, Rn.VertexAttribute.Normal.XYZ],
+  attributes: [
+    new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  ],
+  primitiveMode: Rn.PrimitiveMode.Triangles,
+  // 省略可能。省略するとデフォルトのMaterialが使われます
+  material: Rn.MaterialHelper.createPbrUberMaterial(engine),
+});
+```
+
+### 頂点属性
+
+各セマンティクスは、`VertexAttribute`とその要素構成（`.X`、`.XY`、`.XYZ`、`.XYZW`）の組み合わせで指定します。
+主なものはglTFの属性名に対応しています。
+
+| VertexAttribute | glTFでの名前 | よく使う構成 |
+|:--|:--|:--|
+| `Position` | POSITION | `XYZ` |
+| `Normal` | NORMAL | `XYZ` |
+| `Tangent` | TANGENT | `XYZW` |
+| `Texcoord0` / `Texcoord1` | TEXCOORD_0 / TEXCOORD_1 | `XY` |
+| `Color0` | COLOR_0 | `XYZ` または `XYZW` |
+| `Joints0` | JOINTS_0 | `XYZW` |
+| `Weights0` | WEIGHTS_0 | `XYZW` |
+
+### プリミティブモード
+
+| PrimitiveMode | 説明 |
+|:--|:--|
+| `Points` | 各頂点が点になります |
+| `Lines` | 2頂点ごとに1本の線分になります |
+| `LineStrip` / `LineLoop` | つながった折れ線（LineLoopは始点と終点を閉じます） |
+| `Triangles` | 3頂点ごとに1枚の三角形になります（最も一般的） |
+| `TriangleStrip` / `TriangleFan` | 直前の三角形と頂点を共有する三角形の列 |
+
+## Meshを組み立ててEntityに設定する
+
+PrimitiveをMeshに追加し、そのMeshをメッシュEntityのMeshComponentに設定します。
+
+```typescript
+const mesh = new Rn.Mesh(engine);
+mesh.addPrimitive(primitive);
+
+const entity = Rn.createMeshEntity(engine);
+entity.getMesh().setMesh(mesh);
+```
+
+Meshが持つPrimitiveは`mesh.getPrimitiveNumber()`と`mesh.getPrimitiveAt(index)`で、PrimitiveのMaterialは`primitive.material`で取得できます。
+glTFから読み込んだモデルのMaterialを変更するときも、この方法を使います。
+
+```typescript
+const mesh = entity.getMesh().mesh;
+for (let i = 0; i < mesh.getPrimitiveNumber(); i++) {
+  const material = mesh.getPrimitiveAt(i).material;
+  material.setParameter('baseColorFactor', Rn.Vector4.fromCopy4(1, 0, 0, 1));
+}
+```
+
+## 形状クラスとMeshHelper
+
+Rhodoniteには、よく使う形状を生成するPrimitiveのサブクラスがあります: `Rn.Plane`、`Rn.Cube`、`Rn.Sphere`、`Rn.Grid`、`Rn.Cone`、`Rn.Cylinder`、`Rn.Capsule`、`Rn.Ring`、`Rn.Axis`、`Rn.Joint`、`Rn.Line`など。
+それぞれ、形状のパラメータとMaterialを受け取る`generate()`メソッドを持っています。
+
+```typescript
+const spherePrimitive = new Rn.Sphere(engine);
+spherePrimitive.generate({ radius: 1, widthSegments: 32, heightSegments: 16, material });
+```
+
+`Rn.MeshHelper`はこれを1回の呼び出しにまとめたものです。Primitiveを生成してMeshに入れ、メッシュEntityを返します。
+複数の形状を1つのMeshに入れる必要がなければ、MeshHelperを使ってください。
+
+```typescript
+const sphereEntity = Rn.MeshHelper.createSphere(engine, {
+  radius: 1,
+  widthSegments: 32,
+  heightSegments: 16,
+  material,
+});
+```
+
+形状の一覧は[ジオメトリの表示](/ja/tutorials/basic/display_geometries/)を参照してください。
+
 ## MeshComponentとMeshRendererComponent
 
 MeshComponentは、Meshを一つ保持するコンポーネントです。いわば、3D空間に配置されたEntityが3D形状を持つためのデータ領域のようなものです。
-MeshRendererComponentはMeshComponentと連携しており、MeshRendererが持つMeshにアクセスし、そのジオメトリを画面に描画する処理を担当します。
+MeshRendererComponentはMeshComponentと連携しており、MeshComponentが持つMeshにアクセスし、そのジオメトリを画面に描画する処理を担当します。
+
+`Rn.createMeshEntity`は両方のコンポーネント（とTransform、SceneGraph）を持つEntityを作成するので、通常は手動で追加する必要はありません。
+
+MeshRendererComponentは、イメージベースドライティング用のキューブマップなど、Entityごとの描画設定も保持しています。
+
+```typescript
+const meshRenderer = entity.getMeshRenderer();
+meshRenderer.setIBLCubeMap(diffuseCubeTexture, specularCubeTexture);
+meshRenderer.diffuseCubeMapContribution = 0.5;
+meshRenderer.specularCubeMapContribution = 0.8;
+```
+
+`ForwardRenderPipeline`を使う場合は、`pipeline.setIBLTextures()`で全Entityのキューブマップを一度に設定できます。[ライトとIBL](/ja/tutorials/scene/lighting/)を参照してください。
 
 </DocLayout>

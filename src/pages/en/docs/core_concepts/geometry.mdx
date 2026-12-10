@@ -11,13 +11,138 @@ import DocLayout from '../../../../components/docs_layouts/DocLayout.astro';
 
 The main classes that represent geometry in Rhodonite are the Mesh and Primitive classes.
 Mesh holds multiple Primitives, and Primitive holds the data for each vertex attribute in the form of an Accessor class.
-The Primitive also holds the primitive type (Triangle List, Triangle Strip, Line List, etc.) and, more importantly, the Material that determines the texture.
+The Primitive also holds the primitive type (Triangle List, Triangle Strip, Line List, etc.) and, more importantly, the Material that determines the look of the surface.
 
 This data structure is based on the glTF format, and in fact the data structure is almost identical between the two.
+
+```
+Entity
+ ├─ MeshComponent ─────────► Mesh
+ │                            ├─ Primitive ─┬─ Accessor (POSITION)
+ │                            │             ├─ Accessor (NORMAL)
+ │                            │             ├─ Accessor (indices)
+ │                            │             └─ Material
+ │                            └─ Primitive ...
+ └─ MeshRendererComponent  (draws the Mesh of the MeshComponent)
+```
+
+| Class | glTF counterpart | Role |
+|:--|:--|:--|
+| `Mesh` | mesh | A set of Primitives. One Mesh can be shared by several entities. |
+| `Primitive` | mesh.primitive | Vertex data, index data, primitive mode, and one Material |
+| `Accessor` | accessor | A typed view of a region of a buffer (e.g. "VEC3 floats from byte 0") |
+| `Material` | material | The shader and its parameters. See [Creating Materials](/en/tutorials/advanced/materials/). |
+
+A Primitive can only have one Material. If parts of a model need different materials, split it into several Primitives and put them in one Mesh.
+
+## Creating a Primitive from vertex data
+
+`Rn.Primitive.createPrimitive` creates a Primitive from typed arrays.
+
+```typescript
+const primitive = Rn.Primitive.createPrimitive(engine, {
+  // Optional. Without indices, the vertices are drawn in order.
+  indices: new Uint32Array([0, 1, 2]),
+  // The meaning of each array in `attributes`, in the same order
+  attributeSemantics: [Rn.VertexAttribute.Position.XYZ, Rn.VertexAttribute.Normal.XYZ],
+  attributes: [
+    new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  ],
+  primitiveMode: Rn.PrimitiveMode.Triangles,
+  // Optional. When omitted, a default material is used.
+  material: Rn.MaterialHelper.createPbrUberMaterial(engine),
+});
+```
+
+### Vertex attributes
+
+Each semantic is a `VertexAttribute` followed by its component layout (`.X`, `.XY`, `.XYZ`, `.XYZW`).
+The main ones correspond to the glTF attribute names.
+
+| VertexAttribute | glTF name | Typical layout |
+|:--|:--|:--|
+| `Position` | POSITION | `XYZ` |
+| `Normal` | NORMAL | `XYZ` |
+| `Tangent` | TANGENT | `XYZW` |
+| `Texcoord0` / `Texcoord1` | TEXCOORD_0 / TEXCOORD_1 | `XY` |
+| `Color0` | COLOR_0 | `XYZ` or `XYZW` |
+| `Joints0` | JOINTS_0 | `XYZW` |
+| `Weights0` | WEIGHTS_0 | `XYZW` |
+
+### Primitive modes
+
+| PrimitiveMode | Description |
+|:--|:--|
+| `Points` | Each vertex is a point |
+| `Lines` | Every two vertices form a line segment |
+| `LineStrip` / `LineLoop` | A connected polyline (LineLoop closes it) |
+| `Triangles` | Every three vertices form a triangle (the most common) |
+| `TriangleStrip` / `TriangleFan` | Triangles that share vertices with the previous ones |
+
+## Building a Mesh and attaching it to an entity
+
+Add the Primitives to a Mesh, then set the Mesh to the MeshComponent of a mesh entity.
+
+```typescript
+const mesh = new Rn.Mesh(engine);
+mesh.addPrimitive(primitive);
+
+const entity = Rn.createMeshEntity(engine);
+entity.getMesh().setMesh(mesh);
+```
+
+You can read the Primitives of a Mesh back with `mesh.getPrimitiveNumber()` and `mesh.getPrimitiveAt(index)`, and the material of a Primitive with `primitive.material`.
+This is how you change the materials of a model loaded from glTF.
+
+```typescript
+const mesh = entity.getMesh().mesh;
+for (let i = 0; i < mesh.getPrimitiveNumber(); i++) {
+  const material = mesh.getPrimitiveAt(i).material;
+  material.setParameter('baseColorFactor', Rn.Vector4.fromCopy4(1, 0, 0, 1));
+}
+```
+
+## Shapes and MeshHelper
+
+Rhodonite has Primitive subclasses that generate common shapes: `Rn.Plane`, `Rn.Cube`, `Rn.Sphere`, `Rn.Grid`, `Rn.Cone`, `Rn.Cylinder`, `Rn.Capsule`, `Rn.Ring`, `Rn.Axis`, `Rn.Joint`, `Rn.Line` and others.
+Each one has a `generate()` method that takes the shape parameters and the material.
+
+```typescript
+const spherePrimitive = new Rn.Sphere(engine);
+spherePrimitive.generate({ radius: 1, widthSegments: 32, heightSegments: 16, material });
+```
+
+`Rn.MeshHelper` wraps these in one call: it generates the Primitive, puts it in a Mesh, and returns a mesh entity.
+Use MeshHelper unless you need to put several shapes in one Mesh.
+
+```typescript
+const sphereEntity = Rn.MeshHelper.createSphere(engine, {
+  radius: 1,
+  widthSegments: 32,
+  heightSegments: 16,
+  material,
+});
+```
+
+See [Displaying Geometries](/en/tutorials/basic/display_geometries/) for the list of shapes.
 
 ## MeshComponent and MeshRendererComponent
 
 MeshComponent is a component that holds a single mesh. It is like a data area for an Entity placed in 3D space to have a 3D shape.
-MeshRendererComponent is linked to MeshComponent and is responsible for accessing the mesh held by MeshRenderer and drawing its geometry to the screen.
+MeshRendererComponent is linked to MeshComponent and is responsible for accessing the mesh held by MeshComponent and drawing its geometry to the screen.
+
+`Rn.createMeshEntity` creates an entity that has both components (plus Transform and SceneGraph), so you usually don't add them by hand.
+
+MeshRendererComponent also holds per-entity rendering settings, such as the image-based lighting cube maps:
+
+```typescript
+const meshRenderer = entity.getMeshRenderer();
+meshRenderer.setIBLCubeMap(diffuseCubeTexture, specularCubeTexture);
+meshRenderer.diffuseCubeMapContribution = 0.5;
+meshRenderer.specularCubeMapContribution = 0.8;
+```
+
+When you use `ForwardRenderPipeline`, `pipeline.setIBLTextures()` sets the cube maps of all entities at once. See [Lights and IBL](/en/tutorials/scene/lighting/).
 
 </DocLayout>
