@@ -19,7 +19,9 @@ try {
   // The log level can also be changed after initialization
   engine.logger.logLevel = Rn.LogLevel.Debug;
 
-  status.textContent = "Rhodonite initialized.";
+  status.textContent =
+    "Rhodonite initialized. This sample only prepares the engine — nothing is drawn yet.";
+  status.classList.add("ready");
   document.body.dataset.rhodonite = "ready";
 } catch (e) {
   status.textContent = `Failed to initialize Rhodonite: ${e}`;

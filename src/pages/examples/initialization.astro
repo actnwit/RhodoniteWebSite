@@ -1,0 +1,183 @@
+---
+import { Code } from 'astro:components';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// The code shown and the code that runs are the same file.
+const samplePath = path.join(process.cwd(), 'public/examples/initialization/main.js');
+const source = fs.readFileSync(samplePath, 'utf8');
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rhodonite — Initialization</title>
+    <style is:global>
+      :root {
+        color-scheme: dark;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+
+      body {
+        background: #111;
+        color: #e0def4;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      .sample {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+        gap: 20px;
+        box-sizing: border-box;
+        height: 100%;
+        padding: 16px;
+      }
+
+      .pane {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .label {
+        margin: 0;
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6e6a86;
+      }
+
+      .code {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        overflow: auto;
+        border: 1px solid #26233a;
+        border-radius: 6px;
+      }
+
+      .code pre.astro-code {
+        margin: 0;
+        padding: 12px 14px;
+        font-size: 11.5px;
+        line-height: 1.55;
+        tab-size: 2;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .preview {
+        align-items: stretch;
+      }
+
+      .preview .label {
+        text-align: center;
+      }
+
+      .stage {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        text-align: center;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        max-width: 360px;
+        height: auto;
+        aspect-ratio: 1 / 1;
+        border: 1px solid #26233a;
+        border-radius: 6px;
+        background: #000;
+      }
+
+      #status {
+        margin: 0;
+        max-width: 34ch;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #9aa0a6;
+      }
+
+      #status.ready {
+        color: #9ccfd8;
+      }
+
+      #status.error {
+        color: #eb6f92;
+      }
+
+      @media (max-width: 720px) {
+        .sample {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto minmax(0, 1fr);
+          gap: 12px;
+          padding: 12px;
+        }
+
+        .pane:first-child {
+          order: 1;
+          max-height: 52%;
+        }
+
+        .pane:last-child {
+          order: 0;
+        }
+
+        .pane:last-child .label {
+          display: none;
+        }
+
+        .stage {
+          flex-direction: row;
+          gap: 12px;
+        }
+
+        canvas {
+          max-width: 140px;
+        }
+
+        #status {
+          font-size: 11px;
+          text-align: left;
+        }
+
+        .code pre.astro-code {
+          font-size: 10.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sample">
+      <section class="pane">
+        <p class="label">Code</p>
+        <div class="code" aria-label="Sample code">
+          <Code code={source} lang="js" theme="rose-pine" />
+        </div>
+      </section>
+      <section class="pane preview">
+        <div class="stage">
+          <p class="label">Preview</p>
+          <canvas id="world" width="400" height="400"></canvas>
+          <p id="status">Loading Rhodonite…</p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/examples/initialization/main.js"></script>
+  </body>
+</html>
