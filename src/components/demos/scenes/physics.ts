@@ -4,8 +4,8 @@ import {
   LightType,
   MeshRendererComponent,
   RenderPass,
+  Scalar,
   ShadowSystem,
-  Vector2,
   Vector3,
   Vector4,
   createCube,
@@ -46,7 +46,8 @@ function createCubeMaterial(
 ): Material {
   const material = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
   material.setParameter('baseColorFactor', Vector4.fromCopy4(color[0], color[1], color[2], 1));
-  material.setParameter('metallicRoughnessFactor', Vector2.fromCopy2(0.1, 0.45));
+  material.setParameter('metallicFactor', Scalar.fromCopyNumber(0.1));
+  material.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.45));
   return material;
 }
 
@@ -66,7 +67,8 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
   try {
     const groundMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
     groundMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.16, 0.16, 0.19, 1));
-    groundMaterial.setParameter('metallicRoughnessFactor', Vector2.fromCopy2(0, 0.75));
+    groundMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
+    groundMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.75));
 
     const cubeMaterials = [
       createCubeMaterial(engine, [0.91, 0.38, 0.56]),
@@ -77,11 +79,13 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
     const ballMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
     ballMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.8, 0.82, 0.88, 1));
-    ballMaterial.setParameter('metallicRoughnessFactor', Vector2.fromCopy2(1, 0.15));
+    ballMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(1));
+    ballMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.15));
 
     const rampMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
     rampMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.14, 0.3, 0.36, 1));
-    rampMaterial.setParameter('metallicRoughnessFactor', Vector2.fromCopy2(0.2, 0.4));
+    rampMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0.2));
+    rampMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.4));
 
     const entities: ISceneGraphEntity[] = [];
     const towerCubes: IMeshEntity[] = [];
