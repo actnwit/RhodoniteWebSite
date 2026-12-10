@@ -1,0 +1,113 @@
+---
+title: VRM
+description: RhodoniteでVRMアバターを読み込み、VRMAアニメーションを再生し、表情を制御する方法
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+[VRM](https://vrm.dev/)は、glTFをベースにしたヒューマノイドアバター用のファイル形式です。glTFに加えて、ヒューマノイドのボーン対応付け、表情、トゥーンマテリアル（MToon）、髪や服の揺れもの（セカンダリモーション）のためのスプリングボーンを定義しています。
+RhodoniteはVRM 0.x、VRM 1.0、そして[VRMA](https://vrm.dev/vrma/)（VRM Animation）ファイルに対応しています。
+
+## VRMモデルの読み込み
+
+VRMファイルは、glTFファイルと同じ`GltfImporter`で読み込みます。インポーターは`.vrm`拡張子を認識し、以下をセットアップします。
+
+- MToonマテリアル（アウトライン用パスを含む）
+- ヒューマノイドのボーン対応付け
+- 表情（ルートEntityの`VrmComponent`）
+- スプリングボーンとそのコライダー（`PhysicsComponent`）。これらは自動的に動きます
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, '/assets/avatar.vrm', {
+  cameraComponent: camera,
+});
+const renderPass = expression.renderPasses[0];
+const vrmRoot = renderPass.sceneTopLevelGraphComponents[0].entity;
+```
+
+URLに`.vrm`拡張子が無い場合（blob URLなど）は、オプションで`fileType: 'vrm'`を明示してください。
+
+Expressionには複数のレンダーパスが含まれることがあります（MToonはアウトラインを別のパスで描画します）。そのため、1つのレンダーパスではなくExpression全体を処理してください。
+ライトなどのオブジェクトを追加する場合は、最初のレンダーパスに追加します。
+
+```typescript
+renderPass.addEntities([lightEntity]);
+```
+
+## VRMAアニメーションの再生
+
+VRMAファイルにはヒューマノイドのアニメーションが入っています。`Rn.VrmaImporter`で読み込み、`Rn.AnimationAssigner`でアバターにリターゲットします。
+どちらもヒューマノイドのボーン名を使うので、1つのVRMAファイルをどのVRMアバターにも使えます。
+
+```typescript
+const vrma = await Rn.VrmaImporter.importFromUrl('/assets/Walk.vrma');
+
+const assigner = new Rn.AnimationAssigner(engine);
+const [walkTrack] = assigner.assignAnimationWithVrma(vrmRoot, vrma); // 新しいトラックの名前
+Rn.AnimationComponent.setIsAnimating(engine, true);
+
+const end = Rn.AnimationComponent.getAnimationInfo(engine).get(walkTrack).maxEndInputTime;
+let time = 0;
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  Rn.AnimationComponent.setGlobalTime(engine, time % end);
+  engine.process([expression]);
+});
+```
+
+リターゲットされたアニメーションは通常のアニメーショントラックなので、[glTFアニメーション](/ja/tutorials/animation/gltf_animation/)の内容（切り替え、クロスフェード、ブレンド）がすべて使えます。
+1つのアバターに複数のVRMAファイルを割り当てる場合は、トラック名が衝突しないよう、それぞれに異なる`postfixToTrackName`（第3引数）を渡してください。
+
+## 表情
+
+ルートEntityの`VrmComponent`で表情を制御します。VRM 1.0では、`happy`、`angry`、`sad`、`relaxed`、`surprised`、`blink`や、口の形の`aa`、`ih`、`ou`、`ee`、`oh`などのプリセット名が定義されています。モデルが独自の表情を持つこともあります。
+
+```typescript
+const vrm = vrmRoot.tryToGetVrm();
+console.log(vrm.getExpressionNames()); // このモデルが持つ表情
+
+vrm.setExpressionWeight('happy', 1.0); // 0〜1
+vrm.setExpressionWeight('blink', 0.5);
+
+// 複数のウェイトをまとめて設定
+vrm.setExpressionWeights(new Map([
+  ['happy', 0.0],
+  ['surprised', 0.8],
+]));
+```
+
+ウェイトは変更するまで保持されます。表情をアニメーションさせる（まばたき、リップシンクなど）には、毎フレームウェイトを更新してください。
+
+## 例
+
+このサンプルはVRM 1.0のアバターを読み込み、VRMAファイルの歩きアニメーションをリターゲットし、感情の表情を順番にフェードさせます。ドラッグで見回せます。髪とスカートはスプリングボーンで揺れます。
+
+<iframe src="/examples/vrm/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (VRM)"
+     loading="lazy"
+   ></iframe>
+
+歩きアニメーションは、QuaterniusによるCC0の[Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)から変換したものです。
+
+[デモ](/ja/demos/)ページの*VRM 表情 & スプリングボーン*カードでは、スプリングボーンを動かす方法（風）も紹介しています。
+
+## MToonマテリアル
+
+MToonマテリアルはインポーターが作成します。自分で作成する場合は、`rhodonite/optional-materials`からファクトリをimportしてください（[Materialの作成](/ja/tutorials/advanced/materials/#ツリーシェイキングのためのマテリアルファクトリのimport)を参照）。
+
+VRMを`ForwardRenderPipeline`で描画する場合は、glTFと同様に`makeOutputSrgb: false`を渡します。
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, url, {
+  defaultMaterialHelperArgumentArray: [{ makeOutputSrgb: false }],
+});
+```
+
+## 次へ
+
+応用チュートリアルに進みましょう。まずは[glTFの表示](/ja/tutorials/advanced/display_gltf/)からです。
+
+</DocLayout>

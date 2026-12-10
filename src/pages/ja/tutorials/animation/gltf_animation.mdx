@@ -1,0 +1,121 @@
+---
+title: glTFアニメーション
+description: RhodoniteでglTFアニメーションを再生・切り替え・ブレンドする方法
+---
+
+import DocLayout from '../../../../components/tutorials_layouts/DocLayout.astro';
+
+<DocLayout title={frontmatter.title} description={frontmatter.description}>
+
+glTFファイルにはアニメーションを含めることができます。ノード（スキンメッシュのボーンを含む）の平行移動・回転・スケールのキーフレームや、ブレンドシェイプのウェイトのキーフレームです。
+glTFファイルを読み込むと、Rhodoniteはアニメーションデータを自動的に作成します。このチュートリアルでは、その再生、アニメーションの切り替え、ブレンドの方法を説明します。
+
+例では、`Survey`、`Walk`、`Run`の3つのアニメーションを持つ[Fox.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox)を使います。
+
+## 関係するコンポーネント
+
+| コンポーネント | 付いている場所 | 役割 |
+|:--|:--|:--|
+| `AnimationComponent` | アニメーションする各ノード | そのノードの全アニメーショントラックのキーフレームを持ち、適用する |
+| `AnimationStateComponent` | モデルのルートEntity | 子孫すべてのAnimationComponentをまとめて制御する（アクティブなトラック、ブレンド、ループ） |
+| `SkeletalComponent` | スキンメッシュ | ボーンでメッシュを変形する（インポーターが設定するので何もしなくてよい） |
+
+*アニメーショントラック*は1つのglTFアニメーションに対応し、その名前で識別されます。
+
+## 読み込みと再生
+
+いつも通りモデルを読み込み、トラック名を取得して1つ選びます。
+
+```typescript
+const expression = await Rn.GltfImporter.importFromUrl(engine, '/assets/Fox.glb', {
+  cameraComponent: camera,
+});
+const rootEntity = expression.renderPasses[0].sceneTopLevelGraphComponents[0].entity;
+
+// エンジン内の全アニメーショントラックの名前
+const tracks = Rn.AnimationComponent.getAnimationList(engine); // ["Survey", "Walk", "Run"]
+
+const animationState = rootEntity.tryToGetAnimationState();
+animationState.setFirstActiveAnimationTrack('Walk');
+animationState.setIsLoop(true);
+
+Rn.AnimationComponent.setIsAnimating(engine, true);
+```
+
+## 時間を進める
+
+アニメーションは、エンジンの*グローバル時間*（秒）で評価されます。毎フレーム時間を進めてください。
+
+```typescript
+let time = 0;
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  Rn.AnimationComponent.setGlobalTime(engine, time);
+  engine.process([expression]);
+});
+```
+
+時間を自分で設定するので、完全に制御できます。進めなければ一時停止、小さな刻みで進めればスローモーション、任意の値を設定すればシークになります。
+`setIsLoop(true)`の場合、トラックの終わりを超えた時間は先頭に戻ります。各トラックの時間範囲は名前で取得できます。
+
+```typescript
+const info = Rn.AnimationComponent.getAnimationInfo(engine).get('Run');
+console.log(info.minStartInputTime, info.maxEndInputTime); // 0, 1.158...
+```
+
+`Rn.AnimationComponent.setIsAnimating(engine, false)`は、すべてのアニメーションを止め、モデルを現在のポーズのままにします。
+
+## 切り替えとクロスフェード
+
+`setActiveAnimationTrack`は、別のトラックに即座に切り替えます。滑らかに切り替えるには`forceTransitionTo`を使います。指定した秒数をかけて、現在のトラックから新しいトラックへクロスフェードします。
+
+```typescript
+animationState.forceTransitionTo('Run', 0.6);
+
+// 遷移中はtrue
+console.log(animationState.isBlending);
+```
+
+## 2つのトラックのブレンド
+
+2つのトラックを一定の比率で混ぜることもできます。たとえば、歩きから走りへの速度コントロールに使えます。
+1つ目と2つ目のトラック、そしてブレンド比率（0 = 1つ目のトラックのみ、1 = 2つ目のトラックのみ）を設定します。
+
+```typescript
+animationState.setActiveAnimationTrack('Walk');
+animationState.setSecondActiveAnimationTrack('Run');
+animationState.setAnimationBlendingRatio(0.5);
+```
+
+[デモ](/ja/demos/)ページの*Foxアニメーションブレンド*カードには、この比率を変えるスライダーがあります。
+
+## 例
+
+このサンプルは、キツネの3つのトラックを3秒ごとにクロスフェードしながら順番に切り替えます。ドラッグで見回せます。
+
+```typescript
+let trackIndex = 0;
+let nextSwitch = 3;
+engine.startRenderLoop(() => {
+  time += 1 / 60;
+  if (time > nextSwitch) {
+    trackIndex = (trackIndex + 1) % tracks.length;
+    animationState.forceTransitionTo(tracks[trackIndex], 0.6);
+    nextSwitch += 3;
+  }
+  Rn.AnimationComponent.setGlobalTime(engine, time);
+  engine.process([expression]);
+});
+```
+
+<iframe src="/examples/gltf-animation/"
+     style="width:100%; height: 760px; border:0; border-radius: 4px; overflow:hidden; background:#111;"
+     title="Rhodonite_example (glTF animation)"
+     loading="lazy"
+   ></iframe>
+
+## 次へ
+
+VRM形式のヒューマノイドアバターでは、表情や揺れもの（セカンダリモーション）が加わります。[VRM](/ja/tutorials/animation/vrm/)に進みましょう。
+
+</DocLayout>
