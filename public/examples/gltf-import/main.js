@@ -1,5 +1,5 @@
 // GltfImporter returns an Expression you can process directly.
-import Rn from "/vendor/rhodonite-0.28.1.js";
+import Rn from "/vendor/rhodonite-0.28.2.js";
 
 const GLTF = "/demos/assets/Fox.glb";
 const status = document.getElementById("status");

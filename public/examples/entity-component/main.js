@@ -1,5 +1,5 @@
 // Entities and components: a group entity holds a cube entity.
-import Rn from "/vendor/rhodonite-0.28.1.js";
+import Rn from "/vendor/rhodonite-0.28.2.js";
 
 const status = document.getElementById("status");
 

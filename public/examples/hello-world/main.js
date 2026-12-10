@@ -1,5 +1,5 @@
 // Minimum code to draw a polygon (Listing 1-1 of the docs).
-import Rn from "/vendor/rhodonite-0.28.1.js";
+import Rn from "/vendor/rhodonite-0.28.2.js";
 
 const status = document.getElementById("status");
 

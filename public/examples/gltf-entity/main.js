@@ -1,5 +1,5 @@
 // Gltf2Importer returns RnM2 data. ModelConverter turns it into entities.
-import Rn from "/vendor/rhodonite-0.28.1.js";
+import Rn from "/vendor/rhodonite-0.28.2.js";
 
 const GLTF = "/demos/assets/Fox.glb";
 const status = document.getElementById("status");
