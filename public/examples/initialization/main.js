@@ -1,6 +1,6 @@
 // This is the same as `import Rn from "rhodonite";`.
 // The single-file CDN bundle is used so this sample runs without any build step.
-import Rn from "https://cdn.jsdelivr.net/npm/rhodonite@0.28.1/+esm";
+import Rn from "/vendor/rhodonite-0.28.1.js";
 
 const status = document.getElementById("status");
 
