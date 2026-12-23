@@ -1,5 +1,5 @@
 // Transform and SceneGraph: a sun, an earth and a moon built as a hierarchy.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const status = document.getElementById("status");
 
@@ -25,7 +25,7 @@ try {
 
   const createColoredSphere = (radius, r, g, b) => {
     const material = Rn.MaterialHelper.createPbrUberMaterial(engine);
-    material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(r, g, b, 1));
+    material.params.baseColorFactor = [r, g, b, 1];
     return Rn.MeshHelper.createSphere(engine, {
       radius,
       widthSegments: 32,

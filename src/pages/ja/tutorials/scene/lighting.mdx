@@ -157,19 +157,29 @@ pipeline.startRenderLoop((frame) => {
 });
 ```
 
-`ForwardRenderPipeline`はHDRバッファに描画し、最後にトーンマッピングとガンマ補正を行うので、自分で作成したマテリアルでは`makeOutputSrgb`を0にしてください。
+`ForwardRenderPipeline`はHDRバッファに描画し、最後にトーンマッピングとガンマ補正を行うので、自分で作成したマテリアルでは`makeOutputSrgb`を`false`にしてください。
 
 ```typescript
-material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0));
+material.params.makeOutputSrgb = false;
 ```
 
-パイプラインを使わない場合は、各EntityのMeshRendererComponentにキューブマップを設定します。
+パイプラインを使わない場合は、`Rn.Environment`を作成してレンダーパスに設定します。そのパスのすべてのEntityが照らされます。
 
 ```typescript
-for (const entity of meshEntities) {
-  entity.getMeshRenderer().setIBLCubeMap(diffuse, specular);
-}
+const environment = new Rn.Environment(engine, {
+  diffuse,
+  specular,
+  diffuseContribution: 0.3,  // 0〜1
+  specularContribution: 0.6, // 0〜1
+});
+renderPass.environment = environment;
 ```
+
+`environment.rotation`で環境をラジアン単位で回転できます。contributionはいつでも変更できます。一部のEntityを別の環境で照らしたい場合は、専用のレンダーパスに分けてください。不要になったら`environment.destroy()`を呼びます。
+
+独自の環境を持つレンダーパスは、`ForwardRenderPipeline`で描画するときもその環境を使います。それ以外のパスはパイプラインの環境を使います。パイプラインの環境は`pipeline.getEnvironment()`で取得できます。
+
+> **注意:** Rhodonite 0.28までは、各MeshRendererComponentにキューブマップを設定していました（`setIBLCubeMap`、`diffuseCubeMapContribution`、`specularCubeMapContribution`、`rotationOfCubeMap`）。これらは0.29.0で削除されました。[移行ガイド](https://github.com/actnwit/RhodoniteTS/blob/v0.29.0/docs/MIGRATION.md)を参照してください。
 
 ## 例
 

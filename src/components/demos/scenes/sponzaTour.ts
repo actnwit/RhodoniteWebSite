@@ -3,7 +3,6 @@ import {
   CameraComponent,
   ForwardRenderPipeline,
   GltfImporter,
-  MeshRendererComponent,
   type CameraComponent as CameraComponentType,
   type Frame,
 } from 'rhodonite';
@@ -50,17 +49,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     });
 
     // The Sponza has no environment lighting requirement: all illumination comes
-    // from the glTF lights. Disable IBL on both the pipeline and the mesh renderers
-    // so the engine's default cube maps cannot leak into the PBR materials.
+    // from the glTF lights. Disable the IBL of the pipeline's environment, which every
+    // render pass without an environment of its own uses.
     pipeline.setDiffuseIBLContribution(0);
     pipeline.setSpecularIBLContribution(0);
-    const meshRenderers = engine.componentRepository.getComponentsWithType(
-      MeshRendererComponent
-    ) as MeshRendererComponent[];
-    for (const renderer of meshRenderers) {
-      renderer.diffuseCubeMapContribution = 0;
-      renderer.specularCubeMapContribution = 0;
-    }
 
     pipeline.setExpressions([expression], { isTransmission: false });
 

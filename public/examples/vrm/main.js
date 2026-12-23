@@ -1,5 +1,5 @@
 // VRM: load an avatar, play a VRMA walk animation and change facial expressions.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const VRM =
   "https://storage.googleapis.com/emadurandal-3d.appspot.com/rhodonite/assets/vrm/ema_ko.vrm";

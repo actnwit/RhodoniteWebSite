@@ -60,6 +60,43 @@ renderPass1.setFramebuffer(framebufferMsaa);
 renderPass1.setResolveFramebuffer(framebufferResolve);
 ```
 
+### 環境（Environment）
+
+イメージベースドライティング用のキューブマップはレンダーパスに設定します。そのパスのすべてのEntityが照らされます。
+
+```javascript
+renderPass1.environment = new Rn.Environment(engine, {
+  diffuse: diffuseCubeTexture,
+  specular: specularCubeTexture,
+});
+```
+
+1つの`Rn.Environment`を複数のレンダーパスで共有できます。1つのエンジンが持てる環境はデフォルトで31個までです。それ以上必要な場合は、`Rn.Config`の`maxEnvironmentNumber`を増やしてください。[ライトとIBL](/ja/tutorials/scene/lighting/#キューブマップの設定)を参照してください。
+
+### ステンシル
+
+レンダーパスは、ステンシルテストの参照値（`stencilReference`、0〜255）を持ち、開始時にステンシルバッファをクリアすることもできます。
+ステンシルテスト自体は、マテリアルの`material.renderState.stencil`で設定します。
+
+描画先にはステンシルバッファが必要です。canvasの場合は`stencil: true`でエンジンを初期化します。フレームバッファの場合は、ステンシル付きの深度フォーマットを使います。
+
+```javascript
+const framebuffer = Rn.RenderableHelper.createFrameBuffer(engine, {
+  width: 600,
+  height: 600,
+  textureNum: 1,
+  textureFormats: [Rn.TextureFormat.RGBA8],
+  createDepthBuffer: true,
+  depthTextureFormat: Rn.TextureFormat.Depth24Stencil8,
+});
+renderPass1.setFramebuffer(framebuffer);
+renderPass1.toClearStencilBuffer = true;
+renderPass1.clearStencil = 0;
+renderPass1.stencilReference = 1;
+```
+
+マスクの例は[Materialの作成](/ja/tutorials/advanced/materials/#ステンシルによるマスク)を参照してください。
+
 ## Expression
 
 Expressionとは、複数のレンダーパスをまとめたもので、RhodoniteによるリアルタイムCGにおいて何らかのCG表現を実現する単位となります。

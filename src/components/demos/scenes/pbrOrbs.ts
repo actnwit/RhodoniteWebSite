@@ -1,8 +1,7 @@
 import {
+  Environment,
   Expression,
-  MeshRendererComponent,
   RenderPass,
-  Scalar,
   Vector3,
   Vector4,
   createPbrUberMaterial,
@@ -32,9 +31,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const spheres: ISceneGraphEntity[] = [];
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
-    floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.24, 0.22, 0.28, 1));
-    floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
-    floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.6));
+    floorMaterial.params.baseColorFactor = [0.24, 0.22, 0.28, 1];
+    floorMaterial.params.metallicFactor = 0;
+    floorMaterial.params.roughnessFactor = 0.6;
 
     const floor = createPlane(engine, {
       width: 12,
@@ -57,15 +56,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       for (let col = 0; col < roughnessValues.length; col++) {
         const color = colorPalette[row] ?? [0.9, 0.9, 0.9];
         const material = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
-        material.setParameter('baseColorFactor', Vector4.fromCopy4(color[0], color[1], color[2], 1));
-        material.setParameter(
-          'metallicFactor',
-          Scalar.fromCopyNumber(metallicValues[row])
-        );
-        material.setParameter(
-          'roughnessFactor',
-          Scalar.fromCopyNumber(roughnessValues[col])
-        );
+        material.params.baseColorFactor = [color[0], color[1], color[2], 1];
+        material.params.metallicFactor = metallicValues[row];
+        material.params.roughnessFactor = roughnessValues[col];
 
         const sphere = createSphere(engine, {
           radius: 0.55,
@@ -94,12 +87,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     orbit.setTargets(spheres);
 
     const ibl = await loadDemoIBL(engine, { withEnvironment: true });
-    const meshRenderers = engine.componentRepository.getComponentsWithType(
-      MeshRendererComponent
-    ) as MeshRendererComponent[];
-    for (const renderer of meshRenderers) {
-      renderer.setIBLCubeMap(ibl.diffuse, ibl.specular);
-    }
+    const iblEnvironment = new Environment(engine, {
+      diffuse: ibl.diffuse,
+      specular: ibl.specular,
+    });
 
     const envExpression = ibl.environment
       ? createEnvironmentExpression(engine, orbit.camera, ibl.environment, [0.015, 0.012, 0.02, 1])
@@ -112,6 +103,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     renderPass.toClearColorBuffer = envExpression == null;
     renderPass.toClearDepthBuffer = true;
     renderPass.cameraComponent = orbit.camera;
+    renderPass.environment = iblEnvironment;
     renderPass.addEntities(entities);
 
     const expression = new Expression();

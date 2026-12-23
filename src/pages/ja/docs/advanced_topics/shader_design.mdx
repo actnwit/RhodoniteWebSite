@@ -18,7 +18,7 @@ Rhodoniteのシェーダー設計は主に次の３つから成り立ってい�
 
 Rhodoniteでは、Meshが１つまたは複数のPrimitiveを持ち、それぞれのPrimitiveが必ず１つのMaterialを持ちます。
 RhodoniteのMaterialはWebGLで例えるならシェーダープログラム（頂点シェーダーやフラグメントシェーダーをあわせたもの）に相当します。
-Materialインスタンスには、setParameterメソッドなどで、そのマテリアル（シェーダー）が持つシェーダーパラメーターの具体的な値（ベースカラー等）を設定することができます。
+Materialインスタンスには、`params`プロパティを通して、そのマテリアル（シェーダー）が持つシェーダーパラメーターの具体的な値（ベースカラー等）を設定することができます。
 
 ## ２つのシェーダーコード構築方法
 
@@ -42,7 +42,6 @@ Shaderityベースでは通常のシェーダーファイル（WebGL2向けはGL
 以下はRhodoniteのClassicシェーダーの頂点シェーダー（GLSL）の内容です。
 
 ```glsl
-
 /* shaderity: @{enableVertexExtensions} */
 /* shaderity: @{glslPrecision} */
 
@@ -53,13 +52,6 @@ Shaderityベースでは通常のシェーダーファイル（WebGL2向けはGL
 #endif
 
 /* shaderity: @{vertexInOut} */
-out vec4 v_shadowCoord;
-
-uniform float u_pointSize; // initialValue=30
-uniform vec3 u_pointDistanceAttenuation; // initialValue=(0,0.1,0.01)
-
-// BiasMatrix * LightProjectionMatrix * LightViewMatrix, See: http://www.opengl-tutorial.org/intermediate-tutorials/tutorial-16-shadow-mapping/#basic-shader
-uniform mat4 u_depthBiasPV; // initialValue=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)
 
 #pragma shaderity: require(../common/morphVariables.glsl)
 
@@ -76,23 +68,24 @@ void main()
 
 /* shaderity: @{mainPrerequisites} */
 
-  mat4 worldMatrix = get_worldMatrix(a_instanceInfo.x);
-  mat4 viewMatrix = get_viewMatrix(cameraSID, 0);
-  mat4 projectionMatrix = get_projectionMatrix(cameraSID, 0);
-  mat3 normalMatrix = get_normalMatrix(a_instanceInfo.x);
-  bool isBillboard = get_isBillboard(a_instanceInfo.x);
+  mat4 worldMatrix = get_worldMatrix(uint(a_instanceIds.x));
+  mat4 viewMatrix = get_viewMatrix(cameraSID);
+  mat4 projectionMatrix = get_projectionMatrix(cameraSID);
+  mat3 normalMatrix = get_normalMatrix(uint(a_instanceIds.x));
+  bool isBillboard = get_isBillboard(uint(a_instanceIds.x));
 
   // Skeletal
   processGeometry(
-    skeletalComponentSID,
     worldMatrix,
+    normalMatrix,
     viewMatrix,
+    a_position,
+    a_normal,
+    uvec4(a_joint),
+    a_weight,
     isBillboard,
     normalMatrix,
-    normalMatrix,
-    a_position,
     v_position_inWorld,
-    a_normal,
     v_normal_inWorld
   );
 
@@ -103,7 +96,11 @@ void main()
   v_texcoord_0 = a_texcoord_0;
   v_baryCentricCoord = a_baryCentricCoord.xyz;
 
-  v_shadowCoord = get_depthBiasPV(materialSID, 0) * v_position_inWorld;
+  bool visibility = get_isVisible(uint(a_instanceIds.x));
+  if (!visibility)
+  {
+    gl_Position = vec4(0.0);
+  }
 }
 ```
 
@@ -119,26 +116,68 @@ void main()
 /* shaderity: @{getters} */
 ```
 
-また、以下のuniform変数宣言は、実際にはUniform変数ではなく、浮動小数点テクスチャ（WebGL2モード）またはストレージバッファ（WebGPUモード）経由のパラメーター渡しに変換されます。また、宣言の後ろにコメントでさまざまな付加情報を与えることができます。
+マテリアルのパラメータは、シェーダー側では宣言しません。TypeScript側のマテリアルタイプのスキーマで、型と初期値を一度だけ宣言します。以下はClassicマテリアルからの抜粋です。
 
-```
-uniform int u_shadingModel; // initialValue=0
-uniform float u_alphaCutoff; // initialValue=0.01
-uniform float u_shininess; // initialValue=5
-uniform vec4 u_diffuseColorFactor; // initialValue=(1,1,1,1)
-uniform sampler2D u_diffuseColorTexture; // initialValue=(0,white)
-uniform sampler2D u_normalTexture; // initialValue=(1,blue)
-uniform vec4 u_diffuseColorTextureTransform; // initialValue=(1,1,0,0)
-uniform float u_diffuseColorTextureRotation; // initialValue=0
+```typescript
+params: {
+  shadingModel: param.i32(0, { min: 0, max: 3, step: 1 }),
+  alphaCutoff: param.f32(0.01, { min: 0, max: 1, step: 0.001 }),
+  shininess: param.f32(5, { min: 0, max: 100, step: 0.1 }),
+  diffuseColorFactor: param.vec4([1, 1, 1, 1], { min: 0, max: 1, step: 0.001 }),
+  diffuseColorTexture: param.texture2d('white'),
+  normalTexture: param.texture2d('blue'),
+},
 ```
 
-例えば`// initialValue=`というコメントによって、そのシェーダーパラメータに初期値を与えることができます。
+Rhodoniteはこのスキーマから、メモリレイアウト、`material.params`の型、そして各パラメータのゲッター関数を生成します。ゲッター関数は`getters`の位置に展開され、シェーダーは`get_<name>`でパラメータを読み取ります。
 
+```glsl
+vec4 diffuseColor = get_diffuseColorFactor(materialSID, 0u);
 ```
-uniform int u_shadingModel; // initialValue=0
-```
+
+値はUniform変数ではなく、浮動小数点テクスチャ（WebGL2）またはストレージバッファ（WebGPU）経由で渡されます。テクスチャは、GLSLでは`u_<name>`、WGSLでは`<name>`とそのサンプラー（`patternTexture`と`patternSampler`）として宣言されます。
+
+> **注意:** Rhodonite 0.28までは、シェーダー内で`// initialValue=0`のようなコメント付きの`uniform`変数としてパラメータを宣言していました。
 
 Shaderity独自の構文はpragmaまたはコメント形式で記述されるため、Shaderityコード全体としてはGLSLの文法から逸脱しないものになっています。
+
+## 独自のマテリアルタイプの定義
+
+`Rn.defineMaterialType`は、自作のシェーダーとパラメータのスキーマからマテリアルタイプを作成します。組み込みマテリアルも同じ方法で定義されています。
+
+```typescript
+const Toon = Rn.defineMaterialType({
+  name: 'Toon',
+  shaders: () => ({
+    webgl: {
+      vertex: { code: vertexGlsl, shaderStage: 'vertex', isFragmentShader: false },
+      pixel: { code: pixelGlsl, shaderStage: 'fragment', isFragmentShader: true },
+    },
+    webgpu: {
+      vertex: { code: vertexWgsl, shaderStage: 'vertex', isFragmentShader: false },
+      pixel: { code: pixelWgsl, shaderStage: 'fragment', isFragmentShader: true },
+    },
+  }),
+  features: {
+    rim: { define: 'TOON_USE_RIM', default: false }, // シェーダーにこの#defineを追加する
+  },
+  params: {
+    baseColor: Rn.param.vec3([0.9, 0.9, 0.9]),
+    steps: Rn.param.i32(2, { min: 2, max: 8, step: 1 }),
+    patternTexture: Rn.param.texture2d('white'),
+    rimPower: Rn.param.f32(2, { when: 'rim' }), // rim機能をオンにしたときだけ存在する
+  },
+});
+
+const material = Toon.create(engine, { features: { rim: true } });
+material.params.baseColor = [0.3, 0.6, 1.0];
+material.params.rimPower = 1.5;
+```
+
+シェーダーは、上で説明した`shaderity`マーカーを含む文字列です。両方のバックエンドに対応するには、GLSLとWGSLの両方を用意します。
+`lightDirection`など、Rhodoniteがすでに持っているゲッターと同じ名前をパラメータに付けないでください。
+
+シェーダーコードの全体は[CustomTypedMaterialサンプル](https://github.com/actnwit/RhodoniteTS/tree/main/samples/test_e2e/CustomTypedMaterial)を参照してください。
 
 ## ノードエディタ
 

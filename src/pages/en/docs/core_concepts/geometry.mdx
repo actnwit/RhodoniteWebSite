@@ -99,7 +99,7 @@ This is how you change the materials of a model loaded from glTF.
 const mesh = entity.getMesh().mesh;
 for (let i = 0; i < mesh.getPrimitiveNumber(); i++) {
   const material = mesh.getPrimitiveAt(i).material;
-  material.setParameter('baseColorFactor', Rn.Vector4.fromCopy4(1, 0, 0, 1));
+  Rn.setParamByName(material, 'baseColorFactor', [1, 0, 0, 1]);
 }
 ```
 
@@ -134,15 +134,6 @@ MeshRendererComponent is linked to MeshComponent and is responsible for accessin
 
 `Rn.createMeshEntity` creates an entity that has both components (plus Transform and SceneGraph), so you usually don't add them by hand.
 
-MeshRendererComponent also holds per-entity rendering settings, such as the image-based lighting cube maps:
-
-```typescript
-const meshRenderer = entity.getMeshRenderer();
-meshRenderer.setIBLCubeMap(diffuseCubeTexture, specularCubeTexture);
-meshRenderer.diffuseCubeMapContribution = 0.5;
-meshRenderer.specularCubeMapContribution = 0.8;
-```
-
-When you use `ForwardRenderPipeline`, `pipeline.setIBLTextures()` sets the cube maps of all entities at once. See [Lights and IBL](/en/tutorials/scene/lighting/).
+Image-based lighting is not a setting of the entity: it belongs to the render pass (`renderPass.environment`) and lights all entities in the pass. See [Lights and IBL](/en/tutorials/scene/lighting/).
 
 </DocLayout>

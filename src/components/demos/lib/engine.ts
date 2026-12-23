@@ -33,7 +33,7 @@ const WEBGL_INSTANCE_DATA_LAYER_RATIOS = [
  * Creates a WebGL2 Rhodonite engine for a demo canvas.
  *
  * Named exports are used throughout the demo code so Vite can tree-shake the
- * unbundled Rhodonite 0.28 build. The default `rhodonite` export is avoided on
+ * unbundled Rhodonite build. The default `rhodonite` export is avoided on
  * purpose: it registers gizmos and enables XR loading globally.
  */
 export async function createDemoEngine(canvas: HTMLCanvasElement): Promise<Engine> {

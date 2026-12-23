@@ -8,7 +8,6 @@ import {
   Quaternion,
   RapierCharacterControllerStrategy,
   RapierPhysicsStrategy,
-  Scalar,
   Vector3,
   Vector4,
   createCharacterControllerEntity,
@@ -84,12 +83,12 @@ function makePbrMaterial(
   roughness: number
 ) {
   const material = createPbrUberMaterial(engine, { isLighting: true, isShadow: true });
-  material.setParameter('baseColorFactor', Vector4.fromCopy4(...color));
-  material.setParameter('metallicFactor', Scalar.fromCopyNumber(metallic));
-  material.setParameter('roughnessFactor', Scalar.fromCopyNumber(roughness));
+  material.params.baseColorFactor = color;
+  material.params.metallicFactor = metallic;
+  material.params.roughnessFactor = roughness;
   // The ForwardRenderPipeline renders into a linear HDR buffer and applies
   // tone mapping afterwards, so materials must not encode to sRGB here.
-  material.setParameter('makeOutputSrgb', Scalar.fromCopyNumber(0));
+  material.params.makeOutputSrgb = false;
   return material;
 }
 
@@ -212,11 +211,11 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const stoneMaterial = makePbrMaterial(engine, [0.052, 0.062, 0.082, 1], 0, 0.85);
     const darkStoneMaterial = makePbrMaterial(engine, [0.028, 0.034, 0.048, 1], 0, 0.9);
     const bandCyanMaterial = createFlatMaterial(engine);
-    bandCyanMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.25, 2.6, 3.0, 1));
+    bandCyanMaterial.params.diffuseColorFactor = [0.25, 2.6, 3.0, 1];
     const bandMagentaMaterial = createFlatMaterial(engine);
-    bandMagentaMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(2.6, 0.3, 2.2, 1));
+    bandMagentaMaterial.params.diffuseColorFactor = [2.6, 0.3, 2.2, 1];
     const wallStripMaterial = createFlatMaterial(engine);
-    wallStripMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.3, 2.4, 2.8, 1));
+    wallStripMaterial.params.diffuseColorFactor = [0.3, 2.4, 2.8, 1];
 
     const addBox = (
       size: [number, number, number],
@@ -321,7 +320,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     }
 
     const gateMaterial = createFlatMaterial(engine);
-    gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(1.8, 0.35, 3.0, 1));
+    gateMaterial.params.diffuseColorFactor = [1.8, 0.35, 3.0, 1];
     const gateParts: { size: Vector3; position: Vector3 }[] = [
       { size: Vector3.fromCopy3(0.35, 2.4, 0.4), position: Vector3.fromCopy3(-1.35, 1.2, 0) },
       { size: Vector3.fromCopy3(0.35, 2.4, 0.4), position: Vector3.fromCopy3(1.35, 1.2, 0) },
@@ -341,7 +340,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     // sparks. Both are flat emissive materials so the pipeline's bloom picks
     // them up. They stay invisible until the Fox passes through the gate.
     const shockwaveMaterial = createFlatMaterial(engine);
-    shockwaveMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.4, 3.2, 1.1, 1));
+    shockwaveMaterial.params.diffuseColorFactor = [0.4, 3.2, 1.1, 1];
     const shockwave = createRing(engine, {
       radius: 0.8,
       thickness: 0.08,
@@ -355,7 +354,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
     const sparkMaterials = SPARK_COLORS.map(([r, g, b]) => {
       const material = createFlatMaterial(engine);
-      material.setParameter('diffuseColorFactor', Vector4.fromCopy4(r, g, b, 1));
+      material.params.diffuseColorFactor = [r, g, b, 1];
       return material;
     });
     const sparks = Array.from({ length: SPARK_COUNT }, (_, index) => {
@@ -397,13 +396,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
     const orbs = ORB_POSITIONS.map(([x, y, z], index) => {
       const material = createFlatMaterial(engine);
-      material.setParameter(
-        'diffuseColorFactor',
-        (() => {
-          const color = ORB_COLORS[index % ORB_COLORS.length];
-          return Vector4.fromCopy4(color[0], color[1], color[2], color[3]);
-        })()
-      );
+      material.params.diffuseColorFactor = ORB_COLORS[index % ORB_COLORS.length];
       const entity = createSphere(engine, {
         radius: 0.16,
         widthSegments: 20,
@@ -422,7 +415,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     // Invisible camera-focus sphere: the orbiting camera needs a stable AABB
     // while the skinned Fox is animated and moved by the controller.
     const focusMaterial = createFlatMaterial(engine);
-    focusMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0, 0, 0, 0));
+    focusMaterial.params.diffuseColorFactor = [0, 0, 0, 0];
     const focus = createSphere(engine, {
       radius: 0.9,
       widthSegments: 8,
@@ -536,7 +529,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const openGate = () => {
       if (gateOpened) return;
       gateOpened = true;
-      gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.35, 3.4, 1.0, 1));
+      gateMaterial.params.diffuseColorFactor = [0.35, 3.4, 1.0, 1];
       gateLightComponent.color = Vector3.fromCopy3(0.25, 1.0, 0.45);
       gateLightComponent.intensity = 7;
     };
@@ -726,14 +719,11 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         goalTime += dt;
         if (goalTime < 1) {
           const flash = 1 - goalTime;
-          gateMaterial.setParameter(
-            'diffuseColorFactor',
-            Vector4.fromCopy4(0.35 + 0.6 * flash, 3.4 + 0.3 * flash, 0.9 + 0.15 * flash, 1)
-          );
+          gateMaterial.params.diffuseColorFactor = [0.35 + 0.6 * flash, 3.4 + 0.3 * flash, 0.9 + 0.15 * flash, 1];
           gateLightComponent.intensity = 8 + 5 * flash;
         } else if (!gateFlashSettled) {
           gateFlashSettled = true;
-          gateMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.35, 3.4, 1.0, 1));
+          gateMaterial.params.diffuseColorFactor = [0.35, 3.4, 1.0, 1];
           gateLightComponent.intensity = 8;
         }
 

@@ -4,7 +4,6 @@ import {
   GltfImporter,
   LightType,
   PhysicsComponent,
-  Scalar,
   Vector3,
   Vector4,
   VrmaImporter,
@@ -90,9 +89,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     assigner.assignAnimationWithVrma(rootEntity, vrma);
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: false, isLighting: true });
-    floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.075, 0.074, 0.1, 1));
-    floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
-    floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.82));
+    floorMaterial.params.baseColorFactor = [0.075, 0.074, 0.1, 1];
+    floorMaterial.params.metallicFactor = 0;
+    floorMaterial.params.roughnessFactor = 0.82;
 
     const floor = createPlane(engine, {
       width: 9,

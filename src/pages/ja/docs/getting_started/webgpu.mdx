@@ -76,7 +76,20 @@ const engine = await Rn.Engine.init({
 });
 ```
 
+深度プリパスで描画されるのは、通常の不透明マテリアルだけです。`AlphaMode.Mask`、`AlphaMode.Blend`、alpha to coverage、ステンシルテスト、一部のチャンネルだけの`colorWriteMask`を使うマテリアルは対象外となり、通常どおり描画されます。
+
 その他のオプションは[初期化](/ja/docs/getting_started/initialization/#rnconfigによる設定)を参照してください。
+
+## テクスチャ数の上限
+
+WebGPUデバイスには、1つのシェーダーが使えるテクスチャとサンプラーの数に上限があります。RhodoniteはGPUが対応する最大値を要求し、設定が同じサンプラーは複数のテクスチャで共有します。
+それでもテクスチャ数の上限を超えるマテリアルは描画されず、エラーがログに出力されます。その場合は、不要な機能や拡張テクスチャをオフにしてください。
+
+```typescript
+const material = Rn.PbrUber.create(engine, {
+  features: { clearcoat: true, clearcoatNormalTexture: false },
+});
+```
 
 ## バンドルサイズの削減
 

@@ -1,10 +1,9 @@
 import {
   AnimationComponent,
+  Environment,
   Expression,
   LightType,
-  MeshRendererComponent,
   RenderPass,
-  Scalar,
   ShadowSystem,
   Vector3,
   Vector4,
@@ -45,9 +44,9 @@ function createCubeMaterial(
   color: [number, number, number]
 ): Material {
   const material = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-  material.setParameter('baseColorFactor', Vector4.fromCopy4(color[0], color[1], color[2], 1));
-  material.setParameter('metallicFactor', Scalar.fromCopyNumber(0.1));
-  material.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.45));
+  material.params.baseColorFactor = [color[0], color[1], color[2], 1];
+  material.params.metallicFactor = 0.1;
+  material.params.roughnessFactor = 0.45;
   return material;
 }
 
@@ -66,9 +65,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
   try {
     const groundMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    groundMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.16, 0.16, 0.19, 1));
-    groundMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
-    groundMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.75));
+    groundMaterial.params.baseColorFactor = [0.16, 0.16, 0.19, 1];
+    groundMaterial.params.metallicFactor = 0;
+    groundMaterial.params.roughnessFactor = 0.75;
 
     const cubeMaterials = [
       createCubeMaterial(engine, [0.91, 0.38, 0.56]),
@@ -78,14 +77,14 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     ];
 
     const ballMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    ballMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.8, 0.82, 0.88, 1));
-    ballMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(1));
-    ballMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.15));
+    ballMaterial.params.baseColorFactor = [0.8, 0.82, 0.88, 1];
+    ballMaterial.params.metallicFactor = 1;
+    ballMaterial.params.roughnessFactor = 0.15;
 
     const rampMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    rampMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.14, 0.3, 0.36, 1));
-    rampMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0.2));
-    rampMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.4));
+    rampMaterial.params.baseColorFactor = [0.14, 0.3, 0.36, 1];
+    rampMaterial.params.metallicFactor = 0.2;
+    rampMaterial.params.roughnessFactor = 0.4;
 
     const entities: ISceneGraphEntity[] = [];
     const towerCubes: IMeshEntity[] = [];
@@ -171,12 +170,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     orbit.setTargets([...towerCubes, ramp]);
 
     const ibl = await loadDemoIBL(engine);
-    const meshRenderers = engine.componentRepository.getComponentsWithType(
-      MeshRendererComponent
-    ) as MeshRendererComponent[];
-    for (const renderer of meshRenderers) {
-      renderer.setIBLCubeMap(ibl.diffuse, ibl.specular);
-    }
+    const iblEnvironment = new Environment(engine, {
+      diffuse: ibl.diffuse,
+      specular: ibl.specular,
+    });
 
     const keyLight = createLightWithCameraEntity(engine);
     const keyLightComponent = keyLight.getLight();
@@ -196,6 +193,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     renderPass.toClearColorBuffer = true;
     renderPass.toClearDepthBuffer = true;
     renderPass.cameraComponent = orbit.camera;
+    renderPass.environment = iblEnvironment;
     renderPass.addEntities(entities);
 
     const expression = new Expression();

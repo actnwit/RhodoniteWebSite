@@ -94,7 +94,7 @@ cubeEntity.position = Rn.Vector3.fromCopy3(0, 3, 0);
 
 ```typescript
 const material = Rn.MaterialHelper.createClassicUberMaterial(engine);
-material.setParameter('diffuseColorFactor', Rn.Vector4.fromCopy4(1, 0, 0, 1));
+material.params.diffuseColorFactor = [1, 0, 0, 1];
 const cube = Rn.MeshHelper.createCube(engine, {
     material: material
 });

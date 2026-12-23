@@ -96,8 +96,6 @@ export default {
 
 Component classes are registered when they are first added to an entity, not when the library is imported. `EntityRepository.tryToAddComponentToEntityByTID()` finds only the core component classes (Transform, SceneGraph, Mesh, MeshRenderer, Camera, CameraController, Light and Animation) plus the classes added before; for any other component, pass the class to `EntityRepository.addComponentToEntity()`.
 
-> **Note:** The unbundled ESModule build and the `rhodonite/optional-materials` subpath are part of the latest RhodoniteTS development. With an older npm release, `import Rn from 'rhodonite'` remains the entry point.
-
 ### Using without bundler
 
 You can you Rhodonite without Bundler. The following is an example in TypeScript.
@@ -137,6 +135,37 @@ document.body.onload = async function load() {
   ...
 }
 ```
+
+## Upgrading from 0.28 to 0.29
+
+Rhodonite 0.29.0 replaces several APIs. The old ones were removed.
+
+| 0.28 | 0.29 | Details |
+|:--|:--|:--|
+| `material.setParameter(name, value)` | `material.params.<name> = value` or `Rn.setParamByName` | [Creating Materials](/en/tutorials/advanced/materials/#setting-shader-parameters-to-material) |
+| `material.setTextureParameter(name, texture, sampler)` | `material.params.<name> = { texture, sampler }` | [Creating Materials](/en/tutorials/advanced/materials/#textures) |
+| `material.cullFace`, `setBlendFuncFactor` and similar | `material.renderState` | [Creating Materials](/en/tutorials/advanced/materials/#render-state) |
+| `meshRenderer.setIBLCubeMap` | `renderPass.environment` | [Lights and IBL](/en/tutorials/scene/lighting/#setting-the-cube-maps) |
+
+Colors also change slightly, mostly in the shadows, because the sRGB conversion is now exact.
+
+A codemod rewrites most of the material code in TypeScript projects. Run it on a clean working tree **while the project still uses 0.28.2**. It needs TypeScript 7.
+
+```bash
+# Run the codemod
+$ dir=$(mktemp -d ./rhodonite-codemod.XXXXXX)
+$ npm pack rhodonite@0.29.0 --pack-destination "$dir"
+$ tar -xzf "$dir"/rhodonite-*.tgz -C "$dir" package/scripts/codemods/material-params.mjs
+$ script="$dir/package/scripts/codemods/material-params.mjs"
+$ node "$script" --project tsconfig.json --exclude "$(basename "$dir")"          # prints the changes
+$ node "$script" --project tsconfig.json --exclude "$(basename "$dir")" --write  # rewrites the files
+
+# Then upgrade
+$ npm install rhodonite@0.29.0
+$ rm -r "$dir"
+```
+
+See the [migration guide](https://github.com/actnwit/RhodoniteTS/blob/v0.29.0/docs/MIGRATION.md) for the full list of changes and the cases that you need to change by hand.
 
 ## How to use the runtime in the GitHub repository
 

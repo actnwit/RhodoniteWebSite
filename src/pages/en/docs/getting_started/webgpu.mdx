@@ -76,7 +76,20 @@ const engine = await Rn.Engine.init({
 });
 ```
 
+The depth prepass draws only plain opaque materials. Materials that use `AlphaMode.Mask` or `AlphaMode.Blend`, alpha to coverage, the stencil test or a partial `colorWriteMask` are left out of it and drawn as usual.
+
 See [Initialization](/en/docs/getting_started/initialization/#rnconfig) for the other options.
+
+## Texture limits
+
+A WebGPU device limits the number of textures and samplers that a shader can use. Rhodonite requests the maximum that the GPU supports, and textures with the same sampler settings share one sampler.
+A material that still exceeds the texture limit is not drawn, and an error is logged. In that case, turn off the features or extension textures that the material does not need:
+
+```typescript
+const material = Rn.PbrUber.create(engine, {
+  features: { clearcoat: true, clearcoatNormalTexture: false },
+});
+```
 
 ## Reducing the bundle size
 

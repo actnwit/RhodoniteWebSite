@@ -33,8 +33,8 @@ export function createEnvironmentExpression(
     minFilter: TextureParameter.Linear,
     magFilter: TextureParameter.Linear,
   });
-  material.setTextureParameter('colorEnvTexture', environment, sampler);
-  material.setParameter('envHdriFormat', environment.hdriFormat.index);
+  material.params.colorEnvTexture = { texture: environment, sampler };
+  material.params.envHdriFormat = environment.hdriFormat.index;
 
   const spherePrimitive = new Sphere(engine);
   spherePrimitive.generate({

@@ -1,10 +1,13 @@
 import {
   AlphaMode,
   AnimationComponent,
+  Blend,
+  Environment,
+  Expression,
   GltfImporter,
   LightType,
   Quaternion,
-  Scalar,
+  RenderPass,
   ShadowSystem,
   Vector3,
   Vector4,
@@ -18,7 +21,6 @@ import {
   type EffekseerComponent,
   type ISceneGraphEntity,
 } from 'rhodonite';
-import { Blend } from 'rhodonite/dist/esm/foundation/definitions/Blend.js';
 import { createDemoEngine } from '../lib/engine';
 import { ensureEffekseer } from '../lib/effekseer';
 import { loadDemoIBL } from '../lib/ibl';
@@ -39,6 +41,7 @@ const TARGET_RADIUS = 0.38;
 const FIRE_DURATION = 1.0;
 const AUTO_INTERVAL = 1.4;
 const BEAM_COLOR = Vector4.fromCopy4(0.35, 0.9, 1.0, 1);
+const ADDITIVE_BLEND = { srcFactor: Blend.One, dstFactor: Blend.One };
 const EFFECT_FORWARD_LOCAL = Vector3.fromCopy3(0, 0, 1);
 const RIGHT_WRIST_BEND = -1.2;
 // The hand bone sits at the wrist. Fingers extend along -X in hand-local
@@ -154,9 +157,19 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const mainPass = vrmExpression.renderPasses[0];
     if (!mainPass) throw new Error('VRM expression has no render pass');
 
-    mainPass.clearColor = Vector4.fromCopy4(0.012, 0.012, 0.022, 1);
-    mainPass.toClearColorBuffer = true;
-    mainPass.toClearDepthBuffer = true;
+    // The IBL environment belongs to a render pass. MToon materials would pick it up
+    // too, so the PBR stage gets a pass of its own and the avatar keeps its toon look.
+    // The stage pass is drawn first and clears the canvas; the avatar draws over it.
+    const stagePass = new RenderPass(engine);
+    stagePass.clearColor = Vector4.fromCopy4(0.012, 0.012, 0.022, 1);
+    stagePass.toClearColorBuffer = true;
+    stagePass.toClearDepthBuffer = true;
+    stagePass.cameraComponent = orbit.camera;
+    const stageExpression = new Expression();
+    stageExpression.addRenderPasses([stagePass]);
+
+    mainPass.toClearColorBuffer = false;
+    mainPass.toClearDepthBuffer = false;
     mainPass.cameraComponent = orbit.camera;
 
     const rootEntity = mainPass.sceneTopLevelGraphComponents[0]?.entity;
@@ -207,9 +220,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const entities: ISceneGraphEntity[] = [];
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.16, 0.16, 0.21, 1));
-    floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0.1));
-    floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.62));
+    floorMaterial.params.baseColorFactor = [0.16, 0.16, 0.21, 1];
+    floorMaterial.params.metallicFactor = 0.1;
+    floorMaterial.params.roughnessFactor = 0.62;
     const floor = createPlane(engine, {
       width: 14,
       height: 10,
@@ -220,9 +233,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     entities.push(floor);
 
     const pedestalMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    pedestalMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.24, 0.24, 0.3, 1));
-    pedestalMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0.35));
-    pedestalMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.35));
+    pedestalMaterial.params.baseColorFactor = [0.24, 0.24, 0.3, 1];
+    pedestalMaterial.params.metallicFactor = 0.35;
+    pedestalMaterial.params.roughnessFactor = 0.35;
     const pedestal = createCylinder(engine, {
       radiusBottom: 0.8,
       radiusTop: 0.8,
@@ -232,7 +245,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     });
     pedestal.localPosition = Vector3.fromCopy3(0, PEDESTAL_TOP / 2, 0);
     entities.push(pedestal);
-    mainPass.addEntities([floor, pedestal]);
+    stagePass.addEntities([floor, pedestal]);
 
     const keyLight = createLightWithCameraEntity(engine);
     const keyLightComponent = keyLight.getLight();
@@ -309,9 +322,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       : Vector3.fromCopy3(0, 1.4, 0);
 
     const targetMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    targetMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.48, 0.62, 0.76, 1));
-    targetMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0.9));
-    targetMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.22));
+    targetMaterial.params.baseColorFactor = [0.48, 0.62, 0.76, 1];
+    targetMaterial.params.metallicFactor = 0.9;
+    targetMaterial.params.roughnessFactor = 0.22;
     const target = createSphere(engine, {
       radius: TARGET_RADIUS,
       widthSegments: 48,
@@ -320,12 +333,13 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     });
     target.getTransform().localPosition = targetBase;
     entities.push(target);
-    mainPass.addEntities([target]);
+    stagePass.addEntities([target]);
 
     const ibl = await loadDemoIBL(engine);
-    for (const entity of [floor, pedestal, target]) {
-      entity.tryToGetMeshRenderer()?.setIBLCubeMap(ibl.diffuse, ibl.specular);
-    }
+    stagePass.environment = new Environment(engine, {
+      diffuse: ibl.diffuse,
+      specular: ibl.specular,
+    });
 
     const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 1024;
     const shadowSystem = new ShadowSystem(engine, shadowMapSize);
@@ -333,8 +347,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
     const beamMaterial = createFlatMaterial(engine);
     beamMaterial.alphaMode = AlphaMode.Blend;
-    beamMaterial.setBlendFuncFactor(Blend.One, Blend.One);
-    beamMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.35, 0.9, 1.0, 0));
+    beamMaterial.renderState.blendColor = ADDITIVE_BLEND;
+    beamMaterial.renderState.blendAlpha = ADDITIVE_BLEND;
+    beamMaterial.params.diffuseColorFactor = [0.35, 0.9, 1.0, 0];
     const beam = createCylinder(engine, {
       radiusBottom: 0.05,
       radiusTop: 0.018,
@@ -349,8 +364,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     // when the Effekseer particles are small.
     const palmMaterial = createFlatMaterial(engine);
     palmMaterial.alphaMode = AlphaMode.Blend;
-    palmMaterial.setBlendFuncFactor(Blend.One, Blend.One);
-    palmMaterial.setParameter('diffuseColorFactor', Vector4.fromCopy4(0.65, 0.95, 1.0, 0));
+    palmMaterial.renderState.blendColor = ADDITIVE_BLEND;
+    palmMaterial.renderState.blendAlpha = ADDITIVE_BLEND;
+    palmMaterial.params.diffuseColorFactor = [0.65, 0.95, 1.0, 0];
     const palmGlow = createSphere(engine, {
       radius: 0.075,
       widthSegments: 16,
@@ -451,10 +467,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       );
       beam.getTransform().localScale = Vector3.fromCopy3(1, beamLength, 1);
       beam.getSceneGraph().isVisible = firePulse > 0.001;
-      beamMaterial.setParameter(
-        'diffuseColorFactor',
-        Vector4.fromCopy4(BEAM_COLOR.x, BEAM_COLOR.y, BEAM_COLOR.z, firePulse)
-      );
+      beamMaterial.params.diffuseColorFactor = [BEAM_COLOR.x, BEAM_COLOR.y, BEAM_COLOR.z, firePulse];
 
       muzzleLight.getTransform().localPosition = Vector3.fromCopy3(
         palm.x + direction.x * 0.04,
@@ -473,10 +486,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
       );
       palmGlow.getTransform().localScale = Vector3.fromCopy3(palmScale, palmScale, palmScale);
       palmGlow.getSceneGraph().isVisible = firePulse > 0.001;
-      palmMaterial.setParameter(
-        'diffuseColorFactor',
-        Vector4.fromCopy4(0.65, 0.95, 1.0, firePulse * 0.9)
-      );
+      palmMaterial.params.diffuseColorFactor = [0.65, 0.95, 1.0, firePulse * 0.9];
 
       fxEntity.getTransform().localPosition = Vector3.fromCopy3(
         palm.x + direction.x * 0.03,
@@ -493,7 +503,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
 
       orbit?.update(dt);
       shadowSystem.setDepthBiasPV(entities);
-      engine.process([...shadowExpressions, vrmExpression]);
+      engine.process([...shadowExpressions, stageExpression, vrmExpression]);
 
       if (!firstFrame) {
         firstFrame = true;
@@ -517,7 +527,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         const next = sizeCanvas(canvas, nextWidth, nextHeight, nextDpr);
         engine.resizeCanvas(next.width, next.height);
         if (orbit) orbit.camera.aspect = nextWidth / nextHeight;
-        for (const pass of vrmExpression.renderPasses) {
+        for (const pass of [stagePass, ...vrmExpression.renderPasses]) {
           pass.setViewport(Vector4.fromCopy4(0, 0, next.width, next.height));
         }
       },

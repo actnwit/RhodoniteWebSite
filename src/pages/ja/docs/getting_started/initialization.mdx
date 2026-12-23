@@ -37,6 +37,18 @@ WebGPUを使い、非対応環境ではWebGL2にフォールバックする方�
 > `RenderBackend.DataTexture`は`RenderBackend.WebGL2`に名称変更され、`RenderBackend.Uniform`は廃止されました（代わりに`RenderBackend.WebGL2`を使用してください）。
 > 削除されたモードを`Rn.Engine.init`に渡すとエラーになります。
 
+### canvasのステンシルバッファ
+
+デフォルトでは、canvasはステンシルバッファを持ちません。canvasへの描画でステンシルテスト（`material.renderState.stencil`）を使うには、`stencil: true`を渡します。WebGL2とWebGPUの両方で使えます。
+
+```javascript
+const engine = await Rn.Engine.init({
+  backend: Rn.RenderBackend.WebGL2,
+  canvas: document.getElementById('world'),
+  stencil: true,
+});
+```
+
 ### エンジンの破棄
 
 エンジンが不要になったら`engine.destroy()`を呼び出します。
@@ -78,6 +90,7 @@ const engine = await Rn.Engine.init({
 | logLevel | `Rn.LogLevel.Warn` | 出力する最小のログレベル。[Loggerの設定](#loggerの設定)を参照してください。 |
 | maxLightNumber | 6 | 同時に影を落とせるライトの最大数。0にするとライトのシャドウマップ枠が無効になります（シーン内のライト数の上限ではありません。`maxLightListLength`を参照）。 |
 | maxLightListLength | 1024 | シェーディングされる有効なライトの最大数。これを超えたライトは無視されます。 |
+| maxEnvironmentNumber | 32 | `Rn.Environment`（イメージベースドライティング）の枠の数。1枠は「環境なし」用に予約されています。これを超えて環境を作成するとエラーになります。 |
 | scenegraphComponentCountPerBufferView | 1000 | SceneGraphコンポーネントをメモリ確保する際、メモリ連続にする個数。パフォーマンスとメモリ使用量のトレードオフになります。 |
 | skeletalComponentCountPerBufferView | 100 | Skeletalコンポーネントをメモリ確保する際、メモリ連続にする個数。 |
 | cameraComponentCountPerBufferView | 1 | Cameraコンポーネントをメモリ確保する際、メモリ連続にする個数。 |
