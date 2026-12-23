@@ -112,6 +112,16 @@ IBL(Image Based Lighting)を使う場合は、setIBLTexturesメソッドでdiffu
   forwardRenderPipeline.setIBLTextures(assets.diffuse, assets.specular);
 ```
 
+ライティングの強さや回転も調整できます。
+
+```ts
+  forwardRenderPipeline.setDiffuseIBLContribution(0.5);
+  forwardRenderPipeline.setSpecularIBLContribution(0.8);
+  forwardRenderPipeline.setIBLRotation(Math.PI / 2); // ラジアン
+```
+
+これらの設定は`Rn.Environment`が保持しており、`forwardRenderPipeline.getEnvironment()`で取得できます。パイプラインは、独自の`environment`を持たないすべてのレンダーパスにこれを使います。
+
 engine.startRenderLoop()ではなく、forwardRenderPipelineのstartRenderLoop()メソッドを呼びます。引数として描画関数をセットします。渡した関数の第一引数にはforwardRenderPipelineからframeオブジェクトが渡されるので、それを使ってengine.processメソッドを呼び出します。
 
 ```ts

@@ -21,9 +21,10 @@ Rhodoniteは、WebGL2のサンプラーオブジェクトやWebGPUと同様に�
 マテリアルは、テクスチャをサンプラーと組にして受け取ります。
 
 ```typescript
-material.setTextureParameter('baseColorTexture', texture, sampler);
+material.params.baseColorTexture = { texture, sampler };
 ```
 
+サンプラーは省略できます。省略すると、リニアフィルタリングとリピートのラッピングで読み取られます。
 同じテクスチャを異なるサンプラーで使うことも、同じサンプラーを多数のテクスチャで使うこともできます。
 
 ## 2Dテクスチャの読み込み
@@ -52,7 +53,23 @@ glTFモデルが使うテクスチャはインポーターが読み込むので�
 ### 色空間
 
 カラーテクスチャ（ベースカラー、エミッシブ）はsRGBで格納され、データテクスチャ（法線、metallic-roughness、オクルージョン）はリニアです。
-組み込みマテリアルのシェーダーがカラーテクスチャをsRGBからリニアに変換するので、どれも同じ方法（RGBA8）で読み込んでください。
+画像がどちらなのかは、テクスチャの`colorSpace`プロパティでRhodoniteに伝えます。
+
+| `texture.colorSpace` | 挙動 |
+|:--|:--|
+| `'srgb'` | sRGBフォーマットで格納します。GPUがフィルタリングとミップマップ生成の前にリニアへ変換します。 |
+| `'linear'` | データとして、そのまま格納します。 |
+| `undefined`（デフォルト） | そのまま格納します。組み込みマテリアルのシェーダーが、カラーテクスチャをフィルタリング後にリニアへ変換します。 |
+
+glTFとVRMのインポーターは自動で設定します。自分で読み込むカラーテクスチャでは、画像を読み込む前に`'srgb'`を設定すると、色が正しくフィルタリングされます。
+
+```typescript
+const texture = new Rn.Texture(engine);
+texture.colorSpace = 'srgb'; // 読み込む前に設定する
+await texture.generateTextureFromUrl('/assets/brick.png');
+```
+
+`Texture.loadFromUrl`では`colorSpace`は`undefined`のままですが、組み込みマテリアルではそのままでも使えます。法線マップなどのデータテクスチャには`'srgb'`を設定しないでください。テクスチャの色空間がマテリアルのパラメータと合わない場合は、警告がログに出力されます。
 
 ## Sampler
 

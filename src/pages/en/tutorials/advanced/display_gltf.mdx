@@ -97,6 +97,22 @@ engine.process(expressions);
      loading="lazy"
    ></iframe>
 
+## Changing the materials of a loaded model
+
+The type of an imported material is not known to TypeScript, so set its parameters with `Rn.setParamByName`:
+
+```typescript
+const meshComponents = engine.componentRepository.getComponentsWithType(Rn.MeshComponent) as Rn.MeshComponent[];
+for (const { mesh } of meshComponents) {
+  if (mesh == null) continue;
+  for (let i = 0; i < mesh.getPrimitiveNumber(); i++) {
+    Rn.setParamByName(mesh.getPrimitiveAt(i).material, 'roughnessFactor', 0.5);
+  }
+}
+```
+
+An imported material has only the features that the glTF material uses. For example, `clearcoatTexture` does not exist unless the model has a clearcoat texture; `Rn.setParamByName` then returns an error result and changes nothing.
+
 ## Sample for reference
 
 - [GltfImporter Sample](https://github.com/actnwit/RhodoniteTS/tree/main/samples/test_e2e/GltfImporter)

@@ -96,8 +96,6 @@ export default {
 
 コンポーネントクラスはライブラリのimport時ではなく、エンティティに最初に追加されたときに登録されます。`EntityRepository.tryToAddComponentToEntityByTID()`が見つけられるのは、コアのコンポーネントクラス（Transform、SceneGraph、Mesh、MeshRenderer、Camera、CameraController、Light、Animation）と、それ以前に追加されたクラスだけです。それ以外のコンポーネントは、クラスを`EntityRepository.addComponentToEntity()`に渡してください。
 
-> **注:** 非バンドル形式のESModuleビルドと`rhodonite/optional-materials`サブパスは、最新のRhodoniteTS開発版に含まれます。それ以前のnpmリリースでは、`import Rn from 'rhodonite'`がエントリーポイントです。
-
 ### Bundlerを使わない場合
 
 Bundlerを使わないで利用することもできます。以下はTypeScriptでの例です。
@@ -137,6 +135,37 @@ document.body.onload = async function load() {
   ...
 }
 ```
+
+## 0.28から0.29への移行
+
+Rhodonite 0.29.0では、いくつかのAPIが新しいものに置き換わりました。以前のAPIは削除されています。
+
+| 0.28 | 0.29 | 詳細 |
+|:--|:--|:--|
+| `material.setParameter(name, value)` | `material.params.<name> = value`または`Rn.setParamByName` | [Materialの作成](/ja/tutorials/advanced/materials/#materialへのシェーダーパラメーター設定) |
+| `material.setTextureParameter(name, texture, sampler)` | `material.params.<name> = { texture, sampler }` | [Materialの作成](/ja/tutorials/advanced/materials/#テクスチャ) |
+| `material.cullFace`、`setBlendFuncFactor`など | `material.renderState` | [Materialの作成](/ja/tutorials/advanced/materials/#レンダーステート) |
+| `meshRenderer.setIBLCubeMap` | `renderPass.environment` | [ライトとIBL](/ja/tutorials/scene/lighting/#キューブマップの設定) |
+
+また、sRGB変換が正確になったため、暗部を中心に色がわずかに変わります。
+
+TypeScriptプロジェクトでは、マテリアル関連のコードの大部分をcodemodで書き換えられます。変更のない作業ツリーで、**プロジェクトがまだ0.28.2を使っている間に**実行してください。TypeScript 7が必要です。
+
+```bash
+# codemodを実行する
+$ dir=$(mktemp -d ./rhodonite-codemod.XXXXXX)
+$ npm pack rhodonite@0.29.0 --pack-destination "$dir"
+$ tar -xzf "$dir"/rhodonite-*.tgz -C "$dir" package/scripts/codemods/material-params.mjs
+$ script="$dir/package/scripts/codemods/material-params.mjs"
+$ node "$script" --project tsconfig.json --exclude "$(basename "$dir")"          # 変更内容を表示する
+$ node "$script" --project tsconfig.json --exclude "$(basename "$dir")" --write  # ファイルを書き換える
+
+# その後アップグレードする
+$ npm install rhodonite@0.29.0
+$ rm -r "$dir"
+```
+
+すべての変更点と、手作業での修正が必要なケースは[移行ガイド](https://github.com/actnwit/RhodoniteTS/blob/v0.29.0/docs/MIGRATION.md)を参照してください。
 
 ## GitHubリポジトリ内のランタイムを使用する方法
 

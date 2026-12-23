@@ -36,7 +36,7 @@ sun.localEulerAngles = Rn.Vector3.fromCopy3(-0.9, 0.6, 0);
 
 ```typescript
 const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isShadow: true });
-material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0)); // ForwardRenderPipeline用
+material.params.makeOutputSrgb = false; // ForwardRenderPipeline用
 ```
 
 レンダーパス内のメッシュはすべて影を落とします。`isShadow`が決めるのは、その面が影を*受ける*かどうかだけです。

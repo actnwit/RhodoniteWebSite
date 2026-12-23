@@ -36,7 +36,7 @@ The shadow lookup is a shader feature, so enable it when you create the material
 
 ```typescript
 const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isShadow: true });
-material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0)); // for ForwardRenderPipeline
+material.params.makeOutputSrgb = false; // for ForwardRenderPipeline
 ```
 
 Every mesh in the render pass casts shadows. `isShadow` only decides whether a surface *receives* them.

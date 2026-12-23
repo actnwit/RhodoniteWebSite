@@ -1,5 +1,5 @@
 // Camera: an orbit camera controller. Drag to rotate, wheel to zoom.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const status = document.getElementById("status");
 
@@ -23,7 +23,7 @@ try {
   );
   for (let i = 0; i < 5; i++) {
     const material = Rn.MaterialHelper.createPbrUberMaterial(engine);
-    material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3 + i * 0.15, 0.4, 1.0 - i * 0.15, 1));
+    material.params.baseColorFactor = [0.3 + i * 0.15, 0.4, 1.0 - i * 0.15, 1];
     const cube = Rn.MeshHelper.createCube(engine, { material });
     cube.localPosition = Rn.Vector3.fromCopy3((i - 2) * 1.5, 0.5, 0);
     cube.localScale = Rn.Vector3.fromCopy3(0.5, 0.5 + i * 0.25, 0.5);

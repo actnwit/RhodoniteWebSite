@@ -60,6 +60,43 @@ renderPass1.setFramebuffer(framebufferMsaa);
 renderPass1.setResolveFramebuffer(framebufferResolve);
 ```
 
+### Environment
+
+The cube maps for image-based lighting are set on the render pass, and light all entities in the pass.
+
+```javascript
+renderPass1.environment = new Rn.Environment(engine, {
+  diffuse: diffuseCubeTexture,
+  specular: specularCubeTexture,
+});
+```
+
+Render passes can share one `Rn.Environment`. An engine holds up to 31 environments by default; raise `maxEnvironmentNumber` in `Rn.Config` if you need more. See [Lights and IBL](/en/tutorials/scene/lighting/#setting-the-cube-maps).
+
+### Stencil
+
+A render pass has the reference value of the stencil test (`stencilReference`, 0 to 255), and can clear the stencil buffer when it starts.
+The stencil test itself is set on the materials with `material.renderState.stencil`.
+
+The render target needs a stencil buffer. For the canvas, initialize the engine with `stencil: true`. For a framebuffer, use a depth format with stencil:
+
+```javascript
+const framebuffer = Rn.RenderableHelper.createFrameBuffer(engine, {
+  width: 600,
+  height: 600,
+  textureNum: 1,
+  textureFormats: [Rn.TextureFormat.RGBA8],
+  createDepthBuffer: true,
+  depthTextureFormat: Rn.TextureFormat.Depth24Stencil8,
+});
+renderPass1.setFramebuffer(framebuffer);
+renderPass1.toClearStencilBuffer = true;
+renderPass1.clearStencil = 0;
+renderPass1.stencilReference = 1;
+```
+
+See [Creating Materials](/en/tutorials/advanced/materials/#masking-with-the-stencil) for an example of masking.
+
 ## Expression
 
 An Expression is a grouping of multiple render passes and is the unit for realizing some kind of CG expression in real-time CG with Rhodonite.

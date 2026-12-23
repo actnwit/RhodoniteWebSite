@@ -19,7 +19,7 @@ Rhodonite's shader design consists of three main components
 
 In Rhodonite, each Mesh has one or more Primitives, and each Primitive always has one Material.
 Rhodonite's Material is the WebGL equivalent of a shader program (vertex shaders and fragment shaders combined).
-The material instance can be set to specific values of shader parameters (base color, etc.) using the setParameter method or other methods.
+The material instance can be set to specific values of shader parameters (base color, etc.) through its `params` property.
 
 ## 2 shader code construction methods
 
@@ -59,13 +59,6 @@ Below is the vertex shader content (GLSL) of Rhodonite's Classic shader.
 #endif
 
 /* shaderity: @{vertexInOut} */
-out vec4 v_shadowCoord;
-
-uniform float u_pointSize; // initialValue=30
-uniform vec3 u_pointDistanceAttenuation; // initialValue=(0,0.1,0.01)
-
-// BiasMatrix * LightProjectionMatrix * LightViewMatrix, See: http://www.opengl-tutorial.org/intermediate-tutorials/tutorial-16-shadow-mapping/#basic-shader
-uniform mat4 u_depthBiasPV; // initialValue=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)
 
 #pragma shaderity: require(../common/morphVariables.glsl)
 
@@ -82,23 +75,24 @@ void main()
 
 /* shaderity: @{mainPrerequisites} */
 
-  mat4 worldMatrix = get_worldMatrix(a_instanceInfo.x);
-  mat4 viewMatrix = get_viewMatrix(cameraSID, 0);
-  mat4 projectionMatrix = get_projectionMatrix(cameraSID, 0);
-  mat3 normalMatrix = get_normalMatrix(a_instanceInfo.x);
-  bool isBillboard = get_isBillboard(a_instanceInfo.x);
+  mat4 worldMatrix = get_worldMatrix(uint(a_instanceIds.x));
+  mat4 viewMatrix = get_viewMatrix(cameraSID);
+  mat4 projectionMatrix = get_projectionMatrix(cameraSID);
+  mat3 normalMatrix = get_normalMatrix(uint(a_instanceIds.x));
+  bool isBillboard = get_isBillboard(uint(a_instanceIds.x));
 
   // Skeletal
   processGeometry(
-    skeletalComponentSID,
     worldMatrix,
+    normalMatrix,
     viewMatrix,
+    a_position,
+    a_normal,
+    uvec4(a_joint),
+    a_weight,
     isBillboard,
     normalMatrix,
-    normalMatrix,
-    a_position,
     v_position_inWorld,
-    a_normal,
     v_normal_inWorld
   );
 
@@ -109,7 +103,11 @@ void main()
   v_texcoord_0 = a_texcoord_0;
   v_baryCentricCoord = a_baryCentricCoord.xyz;
 
-  v_shadowCoord = get_depthBiasPV(materialSID, 0) * v_position_inWorld;
+  bool visibility = get_isVisible(uint(a_instanceIds.x));
+  if (!visibility)
+  {
+    gl_Position = vec4(0.0);
+  }
 }
 ```
 
@@ -125,26 +123,68 @@ On the other hand, the following comment syntax is resolved dynamically by Rhodo
 /* shaderity: @{getters} */
 ```
 
-Also, the following uniform variable declarations are actually converted to parameter passing via a floating point texture (in WebGL2 mode) or storage buffers (in WebGPU mode) rather than uniform variables. Various additional information can also be given in comments after the declaration.
+The shaders do not declare the material parameters themselves. The parameters are declared once, in the schema of the material type in TypeScript, with their type and initial value. The following is an excerpt from the Classic material:
 
-```
-uniform int u_shadingModel; // initialValue=0
-uniform float u_alphaCutoff; // initialValue=0.01
-uniform float u_shininess; // initialValue=5
-uniform vec4 u_diffuseColorFactor; // initialValue=(1,1,1,1)
-uniform sampler2D u_diffuseColorTexture; // initialValue=(0,white)
-uniform sampler2D u_normalTexture; // initialValue=(1,blue)
-uniform vec4 u_diffuseColorTextureTransform; // initialValue=(1,1,0,0)
-uniform float u_diffuseColorTextureRotation; // initialValue=0
+```typescript
+params: {
+  shadingModel: param.i32(0, { min: 0, max: 3, step: 1 }),
+  alphaCutoff: param.f32(0.01, { min: 0, max: 1, step: 0.001 }),
+  shininess: param.f32(5, { min: 0, max: 100, step: 0.1 }),
+  diffuseColorFactor: param.vec4([1, 1, 1, 1], { min: 0, max: 1, step: 0.001 }),
+  diffuseColorTexture: param.texture2d('white'),
+  normalTexture: param.texture2d('blue'),
+},
 ```
 
-For example, the comment `// initialValue=` can be used to give an initial value to that shader parameter.
+From this schema, Rhodonite generates the memory layout, the types of `material.params`, and a getter function for each parameter, which is expanded at `getters`. The shader reads a parameter with `get_<name>`:
 
+```glsl
+vec4 diffuseColor = get_diffuseColorFactor(materialSID, 0u);
 ```
-uniform int u_shadingModel; // initialValue=0
-```
+
+The values are passed through a floating point texture (in WebGL2) or storage buffers (in WebGPU) rather than uniform variables. Textures are declared as `u_<name>` in GLSL, and as `<name>` with its sampler in WGSL (`patternTexture` and `patternSampler`).
+
+> **Note:** Up to Rhodonite 0.28, parameters were declared in the shaders as `uniform` variables with a comment such as `// initialValue=0`.
 
 Shaderity's own syntax is written in pragma or comment form, so the Shaderity code as a whole does not deviate from the GLSL syntax.
+
+## Defining your own material type
+
+`Rn.defineMaterialType` creates a material type from your shaders and a parameter schema. The built-in materials are defined in the same way.
+
+```typescript
+const Toon = Rn.defineMaterialType({
+  name: 'Toon',
+  shaders: () => ({
+    webgl: {
+      vertex: { code: vertexGlsl, shaderStage: 'vertex', isFragmentShader: false },
+      pixel: { code: pixelGlsl, shaderStage: 'fragment', isFragmentShader: true },
+    },
+    webgpu: {
+      vertex: { code: vertexWgsl, shaderStage: 'vertex', isFragmentShader: false },
+      pixel: { code: pixelWgsl, shaderStage: 'fragment', isFragmentShader: true },
+    },
+  }),
+  features: {
+    rim: { define: 'TOON_USE_RIM', default: false }, // adds this #define to the shaders
+  },
+  params: {
+    baseColor: Rn.param.vec3([0.9, 0.9, 0.9]),
+    steps: Rn.param.i32(2, { min: 2, max: 8, step: 1 }),
+    patternTexture: Rn.param.texture2d('white'),
+    rimPower: Rn.param.f32(2, { when: 'rim' }), // exists only with the rim feature
+  },
+});
+
+const material = Toon.create(engine, { features: { rim: true } });
+material.params.baseColor = [0.3, 0.6, 1.0];
+material.params.rimPower = 1.5;
+```
+
+The shaders are strings that contain the `shaderity` markers described above. Provide both GLSL and WGSL to support both backends.
+Do not give a parameter the name of a getter that Rhodonite already has, such as `lightDirection`.
+
+See the [CustomTypedMaterial sample](https://github.com/actnwit/RhodoniteTS/tree/main/samples/test_e2e/CustomTypedMaterial) for the complete shader code.
 
 ## Node Editor
 

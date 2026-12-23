@@ -1,5 +1,5 @@
 // Materials: the same sphere drawn with different materials and parameters.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const status = document.getElementById("status");
 
@@ -41,34 +41,34 @@ try {
 
   // 1. PBR: base color + metallic / roughness
   const pbrRough = Rn.MaterialHelper.createPbrUberMaterial(engine);
-  pbrRough.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.9, 0.3, 0.4, 1));
-  pbrRough.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(0.0));
-  pbrRough.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.8));
+  pbrRough.params.baseColorFactor = [0.9, 0.3, 0.4, 1];
+  pbrRough.params.metallicFactor = 0.0;
+  pbrRough.params.roughnessFactor = 0.8;
 
   const pbrMetal = Rn.MaterialHelper.createPbrUberMaterial(engine);
-  pbrMetal.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(1.0, 0.8, 0.4, 1));
-  pbrMetal.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(1.0));
-  pbrMetal.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.3));
+  pbrMetal.params.baseColorFactor = [1.0, 0.8, 0.4, 1];
+  pbrMetal.params.metallicFactor = 1.0;
+  pbrMetal.params.roughnessFactor = 0.3;
 
   // 2. PBR with a texture
   const pbrTextured = Rn.MaterialHelper.createPbrUberMaterial(engine);
-  pbrTextured.setTextureParameter("baseColorTexture", texture, sampler);
+  pbrTextured.params.baseColorTexture = { texture, sampler };
 
   // 3. PBR with alpha blending
   const pbrBlend = Rn.MaterialHelper.createPbrUberMaterial(engine);
-  pbrBlend.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.8, 1.0, 0.4));
+  pbrBlend.params.baseColorFactor = [0.3, 0.8, 1.0, 0.4];
   pbrBlend.alphaMode = Rn.AlphaMode.Blend;
 
   // 4. Classic (Phong / Blinn) shading
   const classic = Rn.MaterialHelper.createClassicUberMaterial(engine, { isLighting: true });
-  classic.setParameter("diffuseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.9, 0.5, 1));
+  classic.params.diffuseColorFactor = [0.3, 0.9, 0.5, 1];
   // The default shading model is Constant (no lighting): switch it to Blinn-Phong
-  classic.setParameter("shadingModel", Rn.Scalar.fromCopyNumber(Rn.ShadingModel.BlinnPhong.index));
-  classic.setParameter("shininess", Rn.Scalar.fromCopyNumber(60));
+  classic.params.shadingModel = Rn.ShadingModel.BlinnPhong.index;
+  classic.params.shininess = 60;
 
   // 5. Flat (unlit) color
   const flat = Rn.MaterialHelper.createFlatMaterial(engine);
-  flat.setParameter("diffuseColorFactor", Rn.Vector4.fromCopy4(0.4, 0.5, 1.0, 1));
+  flat.params.diffuseColorFactor = [0.4, 0.5, 1.0, 1];
 
   const materials = [pbrRough, pbrMetal, pbrTextured, pbrBlend, classic, flat];
   materials.forEach((material, i) => {

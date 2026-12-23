@@ -157,19 +157,29 @@ pipeline.startRenderLoop((frame) => {
 });
 ```
 
-`ForwardRenderPipeline` renders into an HDR buffer and applies tone mapping and gamma correction at the end, so set `makeOutputSrgb` to 0 on the materials you create yourself:
+`ForwardRenderPipeline` renders into an HDR buffer and applies tone mapping and gamma correction at the end, so set `makeOutputSrgb` to `false` on the materials you create yourself:
 
 ```typescript
-material.setParameter('makeOutputSrgb', Rn.Scalar.fromCopyNumber(0));
+material.params.makeOutputSrgb = false;
 ```
 
-Without the pipeline, set the cube maps on the MeshRendererComponent of each entity:
+Without the pipeline, create an `Rn.Environment` and set it on the render pass. It lights every entity in the pass:
 
 ```typescript
-for (const entity of meshEntities) {
-  entity.getMeshRenderer().setIBLCubeMap(diffuse, specular);
-}
+const environment = new Rn.Environment(engine, {
+  diffuse,
+  specular,
+  diffuseContribution: 0.3,  // 0 to 1
+  specularContribution: 0.6, // 0 to 1
+});
+renderPass.environment = environment;
 ```
+
+`environment.rotation` rotates the environment in radians, and the contributions can be changed at any time. To light some entities with a different environment, put them in a render pass of their own. Call `environment.destroy()` when you no longer need it.
+
+A render pass that has its own environment keeps it when `ForwardRenderPipeline` draws it. The other passes use the environment of the pipeline, which you can get with `pipeline.getEnvironment()`.
+
+> **Note:** Up to Rhodonite 0.28, the cube maps were set on each MeshRendererComponent (`setIBLCubeMap`, `diffuseCubeMapContribution`, `specularCubeMapContribution`, `rotationOfCubeMap`). These were removed in 0.29.0. See the [migration guide](https://github.com/actnwit/RhodoniteTS/blob/v0.29.0/docs/MIGRATION.md).
 
 ## Example
 

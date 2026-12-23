@@ -40,6 +40,23 @@ const material = Rn.MaterialHelper.createPbrUberMaterial(engine, {
 `createPbrUberMaterial` also has flags for the glTF PBR extensions, such as `isClearcoat`, `isTransmission`, `isVolume`, `isSheen`, `isSpecular`, `isIridescence`, `isAnisotropy` and `isDispersion`.
 They are off by default to keep the shader small. The glTF importer turns them on automatically when a model uses the extensions.
 
+The parameters of a feature exist only in materials created with it. For example, `clearcoatFactor` needs `isClearcoat: true`:
+
+```typescript
+const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isClearcoat: true });
+material.params.clearcoatFactor = 1.0;
+```
+
+### Material types
+
+Each built-in material is also exported as a material type, which has a `create` method. The feature names have no `is` prefix here:
+
+```typescript
+const material = Rn.PbrUber.create(engine, { features: { clearcoat: true, shadow: true } });
+```
+
+`Rn.PbrUber`, `Rn.ClassicUber`, `Rn.Flat`, `Rn.MatCap` and others are available. You can define your own type with `Rn.defineMaterialType`. See [Shader Design](/en/docs/advanced_topics/shader_design/#defining-your-own-material-type).
+
 ### Importing material factories for tree shaking
 
 `MaterialHelper` references every material factory, so using it keeps all materials in the bundle. To let a bundler leave out the materials you do not use, import the factory function directly.
@@ -54,41 +71,56 @@ Node-based materials and MToon are exported from the `rhodonite/optional-materia
 
 ## Setting shader parameters to Material
 
-Shader parameters are done for the Material class that holds the shader.
+Set the shader parameters through the `params` property of the material. The factories return typed materials, so TypeScript knows the parameter names and their types.
+
+> **Note:** `setParameter`, `getParameter` and `setTextureParameter` were removed in Rhodonite 0.29.0. See the [migration guide](https://github.com/actnwit/RhodoniteTS/blob/v0.29.0/docs/MIGRATION.md), which also describes a codemod that rewrites existing code.
 
 ```typescript
-material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(1, 1, 1, 1));
+material.params.baseColorFactor = [1, 1, 1, 1];
 ```
 
-Pass a `Rn.Scalar` for a single number, and a `Rn.Vector2/3/4` for vectors.
+Pass a number for a single value, a boolean for a switch, and an array for a vector. Vectors also accept typed arrays and `Rn.Vector2/3/4`.
 
 ```typescript
-material.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(1.0));
-material.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.3));
+material.params.metallicFactor = 1.0;
+material.params.roughnessFactor = 0.3;
 ```
 
 The main parameters are the following. The names follow the glTF material properties.
 
 | Material | Parameter | Type | Meaning |
 |:--|:--|:--|:--|
-| PbrUber | `baseColorFactor` | Vector4 | Base color (RGBA, linear) |
-| PbrUber | `metallicFactor` | Scalar | 0 = dielectric, 1 = metal |
-| PbrUber | `roughnessFactor` | Scalar | 0 = mirror-like, 1 = rough |
-| PbrUber | `emissiveFactor` | Vector3 | Emitted light color |
-| PbrUber | `normalScale`, `occlusionStrength` | Scalar | Strength of the normal / occlusion textures |
-| Classic, Flat | `diffuseColorFactor` | Vector4 | Diffuse color (RGBA) |
-| Classic | `shadingModel` | Scalar | `Rn.ShadingModel.Constant / Lambert / BlinnPhong / Phong` `.index` (default: Constant) |
-| Classic | `shininess` | Scalar | Size of the specular highlight |
-| All | `alphaCutoff` | Scalar | Threshold for `AlphaMode.Mask` |
+| PbrUber | `baseColorFactor` | vec4 | Base color (RGBA, linear) |
+| PbrUber | `metallicFactor` | number | 0 = dielectric, 1 = metal |
+| PbrUber | `roughnessFactor` | number | 0 = mirror-like, 1 = rough |
+| PbrUber | `emissiveFactor` | vec3 | Emitted light color |
+| PbrUber | `normalScale`, `occlusionStrength` | number | Strength of the normal / occlusion textures |
+| Classic, Flat | `diffuseColorFactor` | vec4 | Diffuse color (RGBA) |
+| Classic | `shadingModel` | number | `Rn.ShadingModel.Constant / Lambert / BlinnPhong / Phong` `.index` (default: Constant) |
+| Classic | `shininess` | number | Size of the specular highlight |
+| All | `alphaCutoff` | number | Threshold for `AlphaMode.Mask` |
 
 The Classic material uses the Constant shading model (no lighting) by default. To light it, create it with `isLighting: true` and choose a shading model:
 
 ```typescript
 const classic = Rn.MaterialHelper.createClassicUberMaterial(engine, { isLighting: true });
-classic.setParameter("diffuseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.9, 0.5, 1));
-classic.setParameter("shadingModel", Rn.Scalar.fromCopyNumber(Rn.ShadingModel.BlinnPhong.index));
-classic.setParameter("shininess", Rn.Scalar.fromCopyNumber(60));
+classic.params.diffuseColorFactor = [0.3, 0.9, 0.5, 1];
+classic.params.shadingModel = Rn.ShadingModel.BlinnPhong.index;
+classic.params.shininess = 60;
 ```
+
+### Setting parameters by name
+
+`params` is typed only when TypeScript knows the material type. For a material whose type is not known, such as `primitive.material` of a loaded model or a node-based material, use `Rn.setParamByName`:
+
+```typescript
+const result = Rn.setParamByName(primitive.material, 'baseColorFactor', [1, 0, 0, 1]);
+if (result.isErr()) {
+  console.warn(result.getRnError().message); // e.g. the material has no such parameter
+}
+```
+
+It returns a `Result` instead of throwing. `Rn.getParamByName(material, name)` reads a value in the same way.
 
 ### Textures
 
@@ -104,7 +136,22 @@ const rnSampler = new Rn.Sampler(engine, {
 });
 rnSampler.create();
 
-material.setTextureParameter("baseColorTexture", rnTexture, rnSampler);
+material.params.baseColorTexture = { texture: rnTexture, sampler: rnSampler };
+```
+
+You can also assign the texture alone (`material.params.baseColorTexture = rnTexture`). It is then sampled with linear filtering and repeat wrapping.
+
+The textures of the PBR material take a texture coordinate set and a transform too:
+
+```typescript
+material.params.baseColorTexture = {
+  texture: rnTexture,
+  sampler: rnSampler,
+  texCoord: 0,
+  offset: [0, 0],
+  scale: [4, 4],  // tile 4 x 4
+  rotation: 0,    // radians
+};
 ```
 
 The texture parameter names of the PBR material are `baseColorTexture`, `metallicRoughnessTexture`, `normalTexture`, `occlusionTexture` and `emissiveTexture`.
@@ -123,9 +170,63 @@ Set the `alphaMode` of the material to control how the alpha value is used.
 | `Rn.AlphaMode.Blend` | Alpha blending (glass, fades). Drawn after the opaque objects. |
 
 ```typescript
-material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.8, 1.0, 0.4));
+material.params.baseColorFactor = [0.3, 0.8, 1.0, 0.4];
 material.alphaMode = Rn.AlphaMode.Blend;
 ```
+
+Binding a texture with transparent pixels does not change `alphaMode`, so set it yourself.
+
+## Render state
+
+`material.renderState` controls how the material is drawn: culling, blending, the depth test and the stencil test.
+
+| Property | Default | Meaning |
+|:--|:--|:--|
+| `cullMode` | `'back'` | The faces to skip: `'back'`, `'front'` or `'none'` (double-sided) |
+| `frontFace` | `'ccw'` | The winding of front faces: `'ccw'` or `'cw'` |
+| `blendColor`, `blendAlpha` | premultiplied alpha | Blend factors and operation for the color and alpha channels |
+| `depthCompare` | `'less'` | The comparison of the depth test |
+| `depthWrite` | `true` | Whether to write depth |
+| `depthWriteWhenBlend` | `false` | Whether to write depth when `alphaMode` is `Blend` |
+| `colorWriteMask` | `[true, true, true, true]` | The channels (RGBA) to write. Assign a new array to change it. |
+| `alphaToCoverage` | `false` | Alpha to coverage, for MSAA render targets |
+| `stencil` | always / keep | The stencil test and operations |
+
+The render pass has the last word: with `renderPass.isDepthTest = false` or `renderPass.depthWriteMask = false`, the depth settings of the materials have no effect.
+
+### Additive blending
+
+```typescript
+const additive = { srcFactor: Rn.Blend.One, dstFactor: Rn.Blend.One };
+
+material.alphaMode = Rn.AlphaMode.Blend;
+material.renderState.blendColor = additive;
+material.renderState.blendAlpha = additive;
+```
+
+### Masking with the stencil
+
+The canvas has a stencil buffer only when the engine is initialized with `stencil: true`.
+Draw a mask that writes the reference value first, and then draw the content where the stencil equals it:
+
+```typescript
+const engine = await Rn.Engine.init({ backend: Rn.RenderBackend.WebGL2, canvas, stencil: true });
+
+// The mask writes only the stencil
+maskMaterial.renderState.colorWriteMask = [false, false, false, false];
+maskMaterial.renderState.depthWrite = false;
+maskMaterial.renderState.stencil = { passOp: 'replace' };
+
+// The content is drawn inside the mask
+contentMaterial.renderState.stencil = { compare: 'equal' };
+
+maskPass.toClearStencilBuffer = true;
+maskPass.stencilReference = 1;
+contentPass.stencilReference = 1;
+expression.addRenderPasses([maskPass, contentPass]);
+```
+
+To draw to a framebuffer instead of the canvas, give it a depth format with stencil. See [Frame, Expression, RenderPass](/en/docs/core_concepts/frame_expression_renderpass/#stencil).
 
 ## Apply Material
 
@@ -172,7 +273,7 @@ Image-based lighting gives metals something to reflect. See [Lights and IBL](/en
 Materials you create yourself encode their output to sRGB by default, so turn that off when you render them with the pipeline:
 
 ```typescript
-material.setParameter("makeOutputSrgb", Rn.Scalar.fromCopyNumber(0));
+material.params.makeOutputSrgb = false;
 ```
 
 For materials created by the glTF importer, pass the option at import time:

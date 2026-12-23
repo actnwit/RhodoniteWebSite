@@ -1,5 +1,5 @@
 // Shadow: a shadow-casting directional light with ForwardRenderPipeline.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const status = document.getElementById("status");
 
@@ -18,11 +18,11 @@ try {
   // Materials that receive shadows need isShadow: true
   const createMaterial = (r, g, b) => {
     const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isShadow: true });
-    material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(r, g, b, 1));
-    material.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(0));
-    material.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.6));
+    material.params.baseColorFactor = [r, g, b, 1];
+    material.params.metallicFactor = 0;
+    material.params.roughnessFactor = 0.6;
     // The pipeline applies tone mapping and gamma correction at the end
-    material.setParameter("makeOutputSrgb", Rn.Scalar.fromCopyNumber(0));
+    material.params.makeOutputSrgb = false;
     return material;
   };
 

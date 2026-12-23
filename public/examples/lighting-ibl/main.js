@@ -1,5 +1,5 @@
 // Lighting: punctual lights (directional / point / spot) plus image-based lighting.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const IBL_BASE = "/demos/assets/ibl/wooden_lounge";
 const status = document.getElementById("status");
@@ -15,15 +15,15 @@ try {
   // gamma correction at the end, so the materials must not encode their output to sRGB.
   const createMaterial = () => {
     const material = Rn.MaterialHelper.createPbrUberMaterial(engine);
-    material.setParameter("makeOutputSrgb", Rn.Scalar.fromCopyNumber(0));
+    material.params.makeOutputSrgb = false;
     return material;
   };
 
   // Spheres from rough plastic to polished metal, on a floor
   const floorMaterial = createMaterial();
-  floorMaterial.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.3, 0.33, 1));
-  floorMaterial.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.8));
-  floorMaterial.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(0));
+  floorMaterial.params.baseColorFactor = [0.3, 0.3, 0.33, 1];
+  floorMaterial.params.roughnessFactor = 0.8;
+  floorMaterial.params.metallicFactor = 0;
   const floor = Rn.MeshHelper.createPlane(engine, {
     width: 8,
     height: 8,
@@ -36,9 +36,9 @@ try {
   const spheres = [];
   for (let i = 0; i < 3; i++) {
     const material = createMaterial();
-    material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.95, 0.85, 0.75, 1));
-    material.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(i / 2));
-    material.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.7 - i * 0.3));
+    material.params.baseColorFactor = [0.95, 0.85, 0.75, 1];
+    material.params.metallicFactor = i / 2;
+    material.params.roughnessFactor = 0.7 - i * 0.3;
     const sphere = Rn.MeshHelper.createSphere(engine, {
       radius: 0.6,
       widthSegments: 48,

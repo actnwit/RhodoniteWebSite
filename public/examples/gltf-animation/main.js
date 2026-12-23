@@ -1,5 +1,5 @@
 // glTF animation: play the Fox's tracks and cross-fade between them.
-import Rn from "/vendor/rhodonite-0.28.2.js";
+import Rn from "/vendor/rhodonite-0.29.0.js";
 
 const GLTF = "/demos/assets/Fox.glb";
 const status = document.getElementById("status");

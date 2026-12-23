@@ -112,6 +112,16 @@ For IBL (Image Based Lighting), set the diffuse and specular cube textures with 
   forwardRenderPipeline.setIBLTextures(assets.diffuse, assets.specular);
 ```
 
+You can also adjust the strength of the lighting and rotate it:
+
+```ts
+  forwardRenderPipeline.setDiffuseIBLContribution(0.5);
+  forwardRenderPipeline.setSpecularIBLContribution(0.8);
+  forwardRenderPipeline.setIBLRotation(Math.PI / 2); // radians
+```
+
+These settings are held by an `Rn.Environment`, which you can get with `forwardRenderPipeline.getEnvironment()`. The pipeline uses it for every render pass that has no `environment` of its own.
+
 Call forwardRenderPipeline's startRenderLoop() method instead of engine.startRenderLoop(). Set the drawing function as an argument. The first argument of the passed function is a frame object from the forwardRenderPipeline, which is used to call the engine.process method.
 
 ```ts

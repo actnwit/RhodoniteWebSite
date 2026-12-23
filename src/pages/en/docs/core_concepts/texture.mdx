@@ -21,9 +21,10 @@ Rhodonite separates the image data from the way it is sampled, like WebGL2 sampl
 A material receives a texture together with a sampler:
 
 ```typescript
-material.setTextureParameter('baseColorTexture', texture, sampler);
+material.params.baseColorTexture = { texture, sampler };
 ```
 
+The sampler is optional. Without one, the texture is read with linear filtering and repeat wrapping.
 The same texture can be used with different samplers, and the same sampler with many textures.
 
 ## Loading a 2D texture
@@ -52,7 +53,23 @@ Textures used by glTF models are loaded by the importer, so you don't need to lo
 ### Color spaces
 
 Color textures (base color, emissive) are stored in sRGB, while data textures (normal, metallic-roughness, occlusion) are linear.
-The shaders of the built-in materials convert the color textures from sRGB to linear themselves, so load all of them the same way (as RGBA8).
+The `colorSpace` property of a texture tells Rhodonite which one the image is:
+
+| `texture.colorSpace` | Behavior |
+|:--|:--|
+| `'srgb'` | Stored in an sRGB format. The GPU converts it to linear before filtering and mipmapping. |
+| `'linear'` | Data. Stored as is. |
+| `undefined` (default) | Stored as is. Shaders of the built-in materials convert the color textures to linear after filtering. |
+
+The glTF and VRM importers set it for you. For a color texture that you load yourself, set `'srgb'` before loading the image to get correctly filtered colors:
+
+```typescript
+const texture = new Rn.Texture(engine);
+texture.colorSpace = 'srgb'; // before loading
+await texture.generateTextureFromUrl('/assets/brick.png');
+```
+
+`Texture.loadFromUrl` leaves `colorSpace` undefined, which also works with the built-in materials. Do not set `'srgb'` on data textures such as normal maps: a texture whose color space does not match the material parameter logs a warning.
 
 ## Sampler
 

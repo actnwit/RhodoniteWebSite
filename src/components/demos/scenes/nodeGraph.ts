@@ -1,10 +1,9 @@
 import {
+  Environment,
   Expression,
   LightType,
   MaterialHelper,
-  MeshRendererComponent,
   RenderPass,
-  Scalar,
   ShadowSystem,
   Vector3,
   Vector4,
@@ -12,6 +11,7 @@ import {
   createPlane,
   createPbrUberMaterial,
   createSphere,
+  setParamByName,
   type ISceneGraphEntity,
   type Material,
 } from 'rhodonite';
@@ -360,7 +360,7 @@ function hsvToRgb(hue: number, saturation: number, value: number): [number, numb
  * A PBR material assembled entirely from Rhodonite shader nodes. Object-space
  * vertex positions feed a sine/smoothstep graph that mixes two uniform colours
  * into baseColor for the PbrShader node; the metallic, roughness, band
- * frequency and hue uniforms are updated live through Material.setParameter.
+ * frequency and hue uniforms are updated live through setParamByName.
  */
 export async function createScene(options: CreateDemoSceneOptions): Promise<DemoSceneHandle> {
   const { canvas, width, height, dpr, reducedMotion, onFirstFrame } = options;
@@ -377,9 +377,9 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const entities: ISceneGraphEntity[] = [];
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.17, 0.16, 0.21, 1));
-    floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
-    floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.7));
+    floorMaterial.params.baseColorFactor = [0.17, 0.16, 0.21, 1];
+    floorMaterial.params.metallicFactor = 0;
+    floorMaterial.params.roughnessFactor = 0.7;
 
     const floor = createPlane(engine, {
       width: 14,
@@ -423,12 +423,10 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     orbit.setTargets([sphere]);
 
     const ibl = await loadDemoIBL(engine);
-    const meshRenderers = engine.componentRepository.getComponentsWithType(
-      MeshRendererComponent
-    ) as MeshRendererComponent[];
-    for (const renderer of meshRenderers) {
-      renderer.setIBLCubeMap(ibl.diffuse, ibl.specular);
-    }
+    const iblEnvironment = new Environment(engine, {
+      diffuse: ibl.diffuse,
+      specular: ibl.specular,
+    });
 
     const shadowMapSize = window.matchMedia('(max-width: 640px)').matches ? 512 : 1024;
     const shadowSystem = new ShadowSystem(engine, shadowMapSize);
@@ -439,6 +437,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     renderPass.toClearColorBuffer = true;
     renderPass.toClearDepthBuffer = true;
     renderPass.cameraComponent = orbit.camera;
+    renderPass.environment = iblEnvironment;
     renderPass.addEntities(entities);
 
     const expression = new Expression();
@@ -447,20 +446,20 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     const setNodeParameter = (name: NodeGraphParameter, value: number) => {
       switch (name) {
         case 'metallic':
-          material.setParameter('metallic', Scalar.fromCopyNumber(Math.max(0, Math.min(1, value))));
+          setParamByName(material, 'metallic', Math.max(0, Math.min(1, value)));
           break;
         case 'roughness':
-          material.setParameter('roughness', Scalar.fromCopyNumber(Math.max(0, Math.min(1, value))));
+          setParamByName(material, 'roughness', Math.max(0, Math.min(1, value)));
           break;
         case 'bandFrequency':
-          material.setParameter('bandFrequency', Scalar.fromCopyNumber(Math.max(0.5, value)));
+          setParamByName(material, 'bandFrequency', Math.max(0.5, value));
           break;
         case 'hue': {
           const hue = ((value % 360) + 360) % 360;
           const [ar, ag, ab] = hsvToRgb(hue / 360, 0.72, 1.0);
           const [br, bg, bb] = hsvToRgb((hue / 360 + 0.45) % 1, 0.78, 0.95);
-          material.setParameter('colorA', Vector4.fromCopy4(ar, ag, ab, 1));
-          material.setParameter('colorB', Vector4.fromCopy4(br, bg, bb, 1));
+          setParamByName(material, 'colorA', [ar, ag, ab, 1]);
+          setParamByName(material, 'colorB', [br, bg, bb, 1]);
           break;
         }
       }
@@ -473,10 +472,7 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     let firstFrame = false;
 
     const applyFlowSpeed = () => {
-      material.setParameter(
-        'flowSpeed',
-        Scalar.fromCopyNumber(currentReducedMotion ? 0 : DEFAULT_FLOW_SPEED)
-      );
+      setParamByName(material, 'flowSpeed', currentReducedMotion ? 0 : DEFAULT_FLOW_SPEED);
     };
     setNodeParameter('hue', DEFAULT_HUE);
     applyFlowSpeed();

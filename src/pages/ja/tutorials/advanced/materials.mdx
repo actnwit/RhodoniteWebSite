@@ -40,6 +40,23 @@ const material = Rn.MaterialHelper.createPbrUberMaterial(engine, {
 `createPbrUberMaterial`には、`isClearcoat`、`isTransmission`、`isVolume`、`isSheen`、`isSpecular`、`isIridescence`、`isAnisotropy`、`isDispersion`など、glTFのPBR拡張用のフラグもあります。
 シェーダーを小さく保つためにデフォルトではオフになっています。glTFインポーターは、モデルが拡張を使っている場合に自動でオンにします。
 
+機能のパラメータは、その機能をオンにして作成したマテリアルにだけ存在します。たとえば`clearcoatFactor`には`isClearcoat: true`が必要です。
+
+```typescript
+const material = Rn.MaterialHelper.createPbrUberMaterial(engine, { isClearcoat: true });
+material.params.clearcoatFactor = 1.0;
+```
+
+### マテリアルタイプ
+
+組み込みマテリアルは、`create`メソッドを持つマテリアルタイプとしてもエクスポートされています。こちらの機能名には`is`が付きません。
+
+```typescript
+const material = Rn.PbrUber.create(engine, { features: { clearcoat: true, shadow: true } });
+```
+
+`Rn.PbrUber`、`Rn.ClassicUber`、`Rn.Flat`、`Rn.MatCap`などがあります。`Rn.defineMaterialType`で独自のタイプを定義することもできます。[シェーダー設計](/ja/docs/advanced_topics/shader_design/#独自のマテリアルタイプの定義)を参照してください。
+
 ### ツリーシェイキングのためのマテリアルファクトリのimport
 
 `MaterialHelper`はすべてのマテリアルファクトリを参照するため、これを使うとすべてのマテリアルがバンドルに含まれます。使用しないマテリアルをバンドラーに除外させるには、ファクトリ関数を直接importしてください。
@@ -54,41 +71,56 @@ const material = createPbrUberMaterial(engine);
 
 ## Materialへのシェーダーパラメーター設定
 
-シェーダーパラメータの設定は、そのシェーダーを保持している[Material](https://actnwit.github.io/RhodoniteTS/api/classes/default.Material.html)クラスに対して行います。
+シェーダーパラメータの設定は、そのシェーダーを保持している[Material](https://actnwit.github.io/RhodoniteTS/api/classes/default.Material.html)の`params`プロパティで行います。ファクトリは型付きのマテリアルを返すので、パラメータ名とその型をTypeScriptが把握しています。
+
+> **注意:** `setParameter`、`getParameter`、`setTextureParameter`はRhodonite 0.29.0で削除されました。[移行ガイド](https://github.com/actnwit/RhodoniteTS/blob/v0.29.0/docs/MIGRATION.md)を参照してください。既存のコードを書き換えるcodemodも説明されています。
 
 ```typescript
-material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(1, 1, 1, 1));
+material.params.baseColorFactor = [1, 1, 1, 1];
 ```
 
-数値1つの場合は`Rn.Scalar`を、ベクトルの場合は`Rn.Vector2/3/4`を渡します。
+単一の値には数値、オン・オフには真偽値、ベクトルには配列を渡します。ベクトルには型付き配列や`Rn.Vector2/3/4`も渡せます。
 
 ```typescript
-material.setParameter("metallicFactor", Rn.Scalar.fromCopyNumber(1.0));
-material.setParameter("roughnessFactor", Rn.Scalar.fromCopyNumber(0.3));
+material.params.metallicFactor = 1.0;
+material.params.roughnessFactor = 0.3;
 ```
 
 主なパラメータは以下の通りです。名前はglTFのマテリアルプロパティに準じています。
 
 | マテリアル | パラメータ | 型 | 意味 |
 |:--|:--|:--|:--|
-| PbrUber | `baseColorFactor` | Vector4 | ベースカラー（RGBA、リニア） |
-| PbrUber | `metallicFactor` | Scalar | 0 = 非金属、1 = 金属 |
-| PbrUber | `roughnessFactor` | Scalar | 0 = 鏡面のように滑らか、1 = 粗い |
-| PbrUber | `emissiveFactor` | Vector3 | 発光色 |
-| PbrUber | `normalScale`、`occlusionStrength` | Scalar | 法線テクスチャ／オクルージョンテクスチャの強さ |
-| Classic、Flat | `diffuseColorFactor` | Vector4 | 拡散色（RGBA） |
-| Classic | `shadingModel` | Scalar | `Rn.ShadingModel.Constant / Lambert / BlinnPhong / Phong` の `.index`（デフォルト: Constant） |
-| Classic | `shininess` | Scalar | スペキュラハイライトの鋭さ |
-| 全マテリアル | `alphaCutoff` | Scalar | `AlphaMode.Mask`のしきい値 |
+| PbrUber | `baseColorFactor` | vec4 | ベースカラー（RGBA、リニア） |
+| PbrUber | `metallicFactor` | number | 0 = 非金属、1 = 金属 |
+| PbrUber | `roughnessFactor` | number | 0 = 鏡面のように滑らか、1 = 粗い |
+| PbrUber | `emissiveFactor` | vec3 | 発光色 |
+| PbrUber | `normalScale`、`occlusionStrength` | number | 法線テクスチャ／オクルージョンテクスチャの強さ |
+| Classic、Flat | `diffuseColorFactor` | vec4 | 拡散色（RGBA） |
+| Classic | `shadingModel` | number | `Rn.ShadingModel.Constant / Lambert / BlinnPhong / Phong` の `.index`（デフォルト: Constant） |
+| Classic | `shininess` | number | スペキュラハイライトの鋭さ |
+| 全マテリアル | `alphaCutoff` | number | `AlphaMode.Mask`のしきい値 |
 
 Classicマテリアルは、デフォルトではConstantシェーディング（ライティングなし）です。ライティングするには、`isLighting: true`で作成し、シェーディングモデルを選んでください。
 
 ```typescript
 const classic = Rn.MaterialHelper.createClassicUberMaterial(engine, { isLighting: true });
-classic.setParameter("diffuseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.9, 0.5, 1));
-classic.setParameter("shadingModel", Rn.Scalar.fromCopyNumber(Rn.ShadingModel.BlinnPhong.index));
-classic.setParameter("shininess", Rn.Scalar.fromCopyNumber(60));
+classic.params.diffuseColorFactor = [0.3, 0.9, 0.5, 1];
+classic.params.shadingModel = Rn.ShadingModel.BlinnPhong.index;
+classic.params.shininess = 60;
 ```
+
+### 名前によるパラメータ設定
+
+`params`に型が付くのは、TypeScriptがマテリアルの種類を把握している場合だけです。読み込んだモデルの`primitive.material`やノードベースのマテリアルなど、種類がわからないマテリアルには`Rn.setParamByName`を使います。
+
+```typescript
+const result = Rn.setParamByName(primitive.material, 'baseColorFactor', [1, 0, 0, 1]);
+if (result.isErr()) {
+  console.warn(result.getRnError().message); // 例: マテリアルにそのパラメータがない
+}
+```
+
+例外を投げる代わりに`Result`を返します。値の取得には、同じように`Rn.getParamByName(material, name)`を使います。
 
 ### テクスチャ
 
@@ -105,7 +137,22 @@ const rnSampler = new Rn.Sampler(engine, {
 });
 rnSampler.create();
 
-material.setTextureParameter("baseColorTexture", rnTexture, rnSampler);
+material.params.baseColorTexture = { texture: rnTexture, sampler: rnSampler };
+```
+
+テクスチャだけを代入することもできます（`material.params.baseColorTexture = rnTexture`）。その場合は、リニアフィルタリングとリピートのラッピングでサンプリングされます。
+
+PBRマテリアルのテクスチャには、テクスチャ座標セットと変換も指定できます。
+
+```typescript
+material.params.baseColorTexture = {
+  texture: rnTexture,
+  sampler: rnSampler,
+  texCoord: 0,
+  offset: [0, 0],
+  scale: [4, 4],  // 4 x 4のタイル
+  rotation: 0,    // ラジアン
+};
 ```
 
 PBRマテリアルのテクスチャパラメータ名は`baseColorTexture`、`metallicRoughnessTexture`、`normalTexture`、`occlusionTexture`、`emissiveTexture`です。
@@ -124,9 +171,63 @@ ClassicとFlatマテリアルは`diffuseColorTexture`を使います。
 | `Rn.AlphaMode.Blend` | アルファブレンディング（ガラス、フェードなど）。不透明オブジェクトの後に描画されます。 |
 
 ```typescript
-material.setParameter("baseColorFactor", Rn.Vector4.fromCopy4(0.3, 0.8, 1.0, 0.4));
+material.params.baseColorFactor = [0.3, 0.8, 1.0, 0.4];
 material.alphaMode = Rn.AlphaMode.Blend;
 ```
+
+透明なピクセルを含むテクスチャを設定しても`alphaMode`は変わらないので、自分で設定してください。
+
+## レンダーステート
+
+`material.renderState`で、カリング、ブレンド、深度テスト、ステンシルテストなど、マテリアルの描画方法を指定します。
+
+| プロパティ | デフォルト | 意味 |
+|:--|:--|:--|
+| `cullMode` | `'back'` | 描画を省く面: `'back'`、`'front'`、`'none'`（両面描画） |
+| `frontFace` | `'ccw'` | 表面の頂点の並び順: `'ccw'`、`'cw'` |
+| `blendColor`、`blendAlpha` | 乗算済みアルファ | カラーチャンネルとアルファチャンネルのブレンド係数と演算 |
+| `depthCompare` | `'less'` | 深度テストの比較方法 |
+| `depthWrite` | `true` | 深度を書き込むかどうか |
+| `depthWriteWhenBlend` | `false` | `alphaMode`が`Blend`のときに深度を書き込むかどうか |
+| `colorWriteMask` | `[true, true, true, true]` | 書き込むチャンネル（RGBA）。変更するときは新しい配列を代入します。 |
+| `alphaToCoverage` | `false` | MSAAのレンダーターゲット向けのalpha to coverage |
+| `stencil` | always / keep | ステンシルテストとステンシル操作 |
+
+最終的な決定権はレンダーパスにあります。`renderPass.isDepthTest = false`や`renderPass.depthWriteMask = false`のときは、マテリアル側の深度設定は効きません。
+
+### 加算ブレンド
+
+```typescript
+const additive = { srcFactor: Rn.Blend.One, dstFactor: Rn.Blend.One };
+
+material.alphaMode = Rn.AlphaMode.Blend;
+material.renderState.blendColor = additive;
+material.renderState.blendAlpha = additive;
+```
+
+### ステンシルによるマスク
+
+canvasがステンシルバッファを持つのは、`stencil: true`でエンジンを初期化した場合だけです。
+まず参照値を書き込むマスクを描画し、次にステンシルが参照値と等しい部分にだけ中身を描画します。
+
+```typescript
+const engine = await Rn.Engine.init({ backend: Rn.RenderBackend.WebGL2, canvas, stencil: true });
+
+// マスクはステンシルだけを書き込む
+maskMaterial.renderState.colorWriteMask = [false, false, false, false];
+maskMaterial.renderState.depthWrite = false;
+maskMaterial.renderState.stencil = { passOp: 'replace' };
+
+// 中身はマスクの内側にだけ描画される
+contentMaterial.renderState.stencil = { compare: 'equal' };
+
+maskPass.toClearStencilBuffer = true;
+maskPass.stencilReference = 1;
+contentPass.stencilReference = 1;
+expression.addRenderPasses([maskPass, contentPass]);
+```
+
+canvasではなくフレームバッファに描画する場合は、ステンシル付きの深度フォーマットを指定します。[フレーム、エクスプレッション、レンダーパス](/ja/docs/core_concepts/frame_expression_renderpass/#ステンシル)を参照してください。
 
 ## Materialの適用
 
@@ -174,7 +275,7 @@ const sphere = Rn.MeshHelper.createSphere(engine, {
 自分で作成したMaterialはデフォルトで出力をsRGBにエンコードするので、パイプラインで描画する場合はこれをオフにしてください。
 
 ```typescript
-material.setParameter("makeOutputSrgb", Rn.Scalar.fromCopyNumber(0));
+material.params.makeOutputSrgb = false;
 ```
 
 glTFインポーターが作成するMaterialの場合は、インポート時にオプションを渡します。

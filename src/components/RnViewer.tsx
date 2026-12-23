@@ -101,8 +101,8 @@ export const RnViewer = ({ gltfFilePath, width, height, isAnimating }: RnViewerP
           minFilter: Rn.TextureParameter.Linear,
           magFilter: Rn.TextureParameter.Linear,
         });
-        sphereMaterial.setTextureParameter('colorEnvTexture', environmentCubeTexture, sampler);
-        sphereMaterial.setParameter('envHdriFormat', Rn.HdriFormat.LDR_SRGB.index);
+        sphereMaterial.params.colorEnvTexture = { texture: environmentCubeTexture, sampler };
+        sphereMaterial.params.envHdriFormat = Rn.HdriFormat.LDR_SRGB.index;
 
         const spherePrimitive = new Rn.Sphere(engine);
         spherePrimitive.generate({

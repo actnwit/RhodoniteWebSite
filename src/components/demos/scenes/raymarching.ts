@@ -4,7 +4,6 @@ import {
   LightType,
   MaterialHelper,
   RenderPass,
-  Scalar,
   SdfShapeType,
   Vector3,
   Vector4,
@@ -14,6 +13,7 @@ import {
   createPlane,
   createRaymarchingEntity,
   createSphere,
+  setParamByName,
   type Engine,
   type Frame,
   type NodeJSON,
@@ -573,19 +573,15 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
     orbit.setTargets([target]);
 
     const floorMaterial = createPbrUberMaterial(engine, { isShadow: true, isLighting: true });
-    floorMaterial.setParameter('baseColorFactor', Vector4.fromCopy4(0.02, 0.023, 0.03, 1));
-    floorMaterial.setParameter('metallicFactor', Scalar.fromCopyNumber(0));
-    floorMaterial.setParameter('roughnessFactor', Scalar.fromCopyNumber(0.9));
+    floorMaterial.params.baseColorFactor = [0.02, 0.023, 0.03, 1];
+    floorMaterial.params.metallicFactor = 0;
+    floorMaterial.params.roughnessFactor = 0.9;
     const floor = createPlane(engine, {
       width: 14,
       height: 14,
       material: floorMaterial,
       direction: 'xz',
     });
-    const floorRenderer = floor.getMeshRenderer();
-    floorRenderer.setIBLCubeMap(ibl.diffuse, ibl.specular);
-    floorRenderer.diffuseCubeMapContribution = 0.08;
-    floorRenderer.specularCubeMapContribution = 0;
 
     const keyLight = createLightWithCameraEntity(engine);
     keyLight.localPosition = Vector3.fromCopy3(3, 6, 4);
@@ -689,35 +685,17 @@ export async function createScene(options: CreateDemoSceneOptions): Promise<Demo
         orbitTwist: 0.7 + 0.45 * Math.sin(twistTime * 0.63 + 3.1),
         spikeBend: 0.45 + 0.3 * Math.sin(twistTime * 0.5 + 0.9),
       };
-      raymarchingMaterial.setParameter(
-        'twistStrength',
-        Scalar.fromCopyNumber(twistParameters.twistStrength)
-      );
-      raymarchingMaterial.setParameter(
-        'haloTwist',
-        Scalar.fromCopyNumber(twistParameters.haloTwist)
-      );
-      raymarchingMaterial.setParameter(
-        'orbitTwist',
-        Scalar.fromCopyNumber(twistParameters.orbitTwist)
-      );
-      raymarchingMaterial.setParameter(
-        'spikeBend',
-        Scalar.fromCopyNumber(twistParameters.spikeBend)
-      );
+      setParamByName(raymarchingMaterial, 'twistStrength', twistParameters.twistStrength);
+      setParamByName(raymarchingMaterial, 'haloTwist', twistParameters.haloTwist);
+      setParamByName(raymarchingMaterial, 'orbitTwist', twistParameters.orbitTwist);
+      setParamByName(raymarchingMaterial, 'spikeBend', twistParameters.spikeBend);
 
       // PBR colours cycle through the hue wheel while keeping the glass bright.
       const hue = (elapsed * 0.22 + 0.55) % 1;
       const [baseR, baseG, baseB] = hsvToRgb(hue, 0.7, 1.0);
       const [volumeR, volumeG, volumeB] = hsvToRgb((hue + 0.12) % 1, 0.85, 0.9);
-      raymarchingMaterial.setParameter(
-        'sculptureBaseColor',
-        Vector4.fromCopy4(baseR, baseG, baseB, 1.0)
-      );
-      raymarchingMaterial.setParameter(
-        'sculptureAttenuationColor',
-        Vector3.fromCopy3(volumeR, volumeG, volumeB)
-      );
+      setParamByName(raymarchingMaterial, 'sculptureBaseColor', [baseR, baseG, baseB, 1.0]);
+      setParamByName(raymarchingMaterial, 'sculptureAttenuationColor', [volumeR, volumeG, volumeB]);
 
       orbit?.update(dt);
       engine.process(frame);
